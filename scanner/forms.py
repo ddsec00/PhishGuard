@@ -1,7 +1,7 @@
 from django import forms
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from .models import EmailScan
 
@@ -23,15 +23,23 @@ class RegistrationForm(UserCreationForm):
         return email
 
 
+class LoginForm(AuthenticationForm):
+    """Use Django's credential validation and generic invalid-login message."""
+
+
 class ScanSubmissionForm(forms.Form):
-    """Accept one pasted email or one RFC 822 `.eml` upload."""
+    """Accept exactly one pasted email or `.eml` upload; reject both together."""
 
     raw_email = forms.CharField(
         required=False,
         widget=forms.Textarea(attrs={"rows": 12}),
         label="Email content",
     )
-    eml_file = forms.FileField(required=False, label=".eml file")
+    eml_file = forms.FileField(
+        required=False,
+        allow_empty_file=True,
+        label=".eml file",
+    )
 
     def clean_raw_email(self):
         return self.cleaned_data.get("raw_email", "").strip()
@@ -48,9 +56,13 @@ class ScanSubmissionForm(forms.Form):
             raise forms.ValidationError("The .eml file cannot be empty.")
 
         if uploaded_file.size > settings.MAX_EMAIL_UPLOAD_SIZE:
-            limit_mb = settings.MAX_EMAIL_UPLOAD_SIZE // (1024 * 1024)
+            limit_bytes = settings.MAX_EMAIL_UPLOAD_SIZE
+            if limit_bytes % (1024 * 1024) == 0:
+                limit = f"{limit_bytes // (1024 * 1024)} MB"
+            else:
+                limit = f"{limit_bytes:,} bytes"
             raise forms.ValidationError(
-                f"The .eml file must be no larger than {limit_mb} MB."
+                f"The .eml file must be no larger than {limit}."
             )
         return uploaded_file
 
@@ -71,9 +83,25 @@ class ScanSubmissionForm(forms.Form):
 
 
 class ScanReportEditForm(forms.ModelForm):
-    """Allow a user to edit report notes without altering scan findings."""
+    """Let an authenticated owner edit notes on their saved scan only."""
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
 
     class Meta:
         model = EmailScan
         fields = ("notes",)
         widgets = {"notes": forms.Textarea(attrs={"rows": 5})}
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if (
+            not getattr(self.user, "is_authenticated", False)
+            or not self.instance.pk
+            or self.instance.user_id != self.user.pk
+        ):
+            raise forms.ValidationError(
+                "You can only edit a saved scan that belongs to your account."
+            )
+        return cleaned_data
