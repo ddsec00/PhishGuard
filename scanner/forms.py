@@ -1,10 +1,9 @@
 from django import forms
-
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 
-from .models import ScanReport
+from .models import EmailScan
 
 
 class RegistrationForm(UserCreationForm):
@@ -75,8 +74,6 @@ class ScanReportEditForm(forms.ModelForm):
     """Allow a user to edit report notes without altering scan findings."""
 
     class Meta:
-        model = ScanReport
+        model = EmailScan
         fields = ("notes",)
         widgets = {"notes": forms.Textarea(attrs={"rows": 5})}
-
-# Form definitions for email submission will be implemented here

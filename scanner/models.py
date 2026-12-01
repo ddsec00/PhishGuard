@@ -42,7 +42,7 @@ class EmailScan(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     # Raw submitted email (pasted text or extracted from .eml upload)
-    raw_email = models.TextField()
+    raw_email = models.TextField(blank=True)
     uploaded_file = models.FileField(
         upload_to="scans/%Y/%m/%d/",
         blank=True,
