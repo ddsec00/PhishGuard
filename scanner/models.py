@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import (
     FileExtensionValidator,
     MaxValueValidator,
@@ -20,6 +21,12 @@ class AnalysisTag(models.Model):
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(name=""),
+                name="analysis_tag_name_not_empty",
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -98,7 +105,24 @@ class EmailScan(models.Model):
                 condition=models.Q(risk_score__gte=0) & models.Q(risk_score__lte=100),
                 name="emailscan_risk_score_range",
             ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    classification__in=["Safe", "Suspicious", "Phishing"]
+                ),
+                name="emailscan_classification_valid",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(raw_email="") | ~models.Q(uploaded_file=""),
+                name="emailscan_content_present",
+            ),
         ]
+
+    def clean(self):
+        super().clean()
+        if not (self.raw_email or "").strip() and not self.uploaded_file:
+            raise ValidationError(
+                {"raw_email": "Provide email content or upload an .eml file."}
+            )
 
     def __str__(self):
         title = self.subject or "Untitled email"
@@ -121,12 +145,27 @@ class Finding(models.Model):
     description = models.TextField()
     risk_points = models.PositiveSmallIntegerField(
         default=0,
-        validators=[MaxValueValidator(100)],
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-risk_points", "indicator_type"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(risk_points__gte=0)
+                & models.Q(risk_points__lte=100),
+                name="finding_risk_points_range",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(indicator_type=""),
+                name="finding_indicator_not_empty",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(description=""),
+                name="finding_description_not_empty",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.indicator_type} (+{self.risk_points}pts)"
