@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Scan history | PhishGuard{% endblock %}
+
+{% block content %}
+<header class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+  <div><p class="text-uppercase text-primary fw-semibold small mb-2">Your reports</p><h1 class="h2 mb-1">Scan history</h1><p class="text-body-secondary mb-0">Search, filter, and review your previous email analyses.</p></div>
+  <a class="btn btn-primary" href="{% url 'scanner:scan_email' %}">Scan a new email</a>
+</header>
+<section class="card border-0 shadow-sm" aria-labelledby="history-title">
+  <div class="card-body border-bottom">
+    <h2 class="visually-hidden" id="history-title">Filter scan history</h2>
+    <form method="get" action="{% url 'scanner:scan_history' %}" class="row g-3 align-items-end">
+      <div class="col-12 col-lg-5"><label class="form-label" for="history-query">Sender or subject</label><input class="form-control" type="search" id="history-query" name="q" value="{{ query|default_if_none:'' }}" placeholder="Search sender or subject"></div>
+      <div class="col-12 col-sm-6 col-lg-3"><label class="form-label" for="history-classification">Classification</label><select class="form-select" id="history-classification" name="classification"><option value="">All classifications</option><option value="Safe"{% if classification_filter == "Safe" %} selected{% endif %}>Safe</option><option value="Suspicious"{% if classification_filter == "Suspicious" %} selected{% endif %}>Suspicious</option><option value="Phishing"{% if classification_filter == "Phishing" %} selected{% endif %}>Phishing</option></select></div>
+      <div class="col-12 col-sm-6 col-lg-2"><label class="form-label" for="history-sort">Sort by</label><select class="form-select" id="history-sort" name="sort_by"><option value="date_desc"{% if sort_by == "date_desc" or not sort_by %} selected{% endif %}>Newest first</option><option value="date_asc"{% if sort_by == "date_asc" %} selected{% endif %}>Oldest first</option><option value="risk_desc"{% if sort_by == "risk_desc" %} selected{% endif %}>Highest risk</option><option value="risk_asc"{% if sort_by == "risk_asc" %} selected{% endif %}>Lowest risk</option></select></div>
+      <div class="col-12 col-lg-2 d-flex gap-2"><button class="btn btn-outline-primary flex-grow-1" type="submit">Apply</button><a class="btn btn-outline-secondary" href="{% url 'scanner:scan_history' %}">Clear</a></div>
+    </form>
+  </div>
+  {% if scans %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th scope="col">Sender</th><th scope="col">Subject</th><th scope="col">Risk score</th><th scope="col">Classification</th><th scope="col">Scan date</th><th scope="col">Actions</th></tr></thead>
+        <tbody>
+          {% for scan in scans %}
+            <tr>
+              <td>{{ scan.sender|default:"Sender unavailable" }}</td>
+              <td class="text-break">{{ scan.subject|default:"Untitled email" }}</td>
+              <td><span class="fw-semibold">{{ scan.risk_score|floatformat:2 }}</span><span class="text-body-secondary"> / 100</span></td>
+              <td>{% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}</td>
+              <td><time datetime="{{ scan.created_at|date:'c' }}">{{ scan.created_at|date:"M j, Y, P" }}</time></td>
+              <td><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-outline-primary" href="{% url 'scanner:scan_detail' scan.pk %}">View</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'scanner:edit_scan' scan.pk %}">Edit</a><a class="btn btn-sm btn-outline-danger" href="{% url 'scanner:delete_scan' scan.pk %}">Delete</a></div></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card-body py-5 text-center">
+      <h3 class="h5">No matching scans</h3>
+      <p class="text-body-secondary mb-3">Try changing the filters, or submit an email to create your first report.</p>
+      <a class="btn btn-outline-primary" href="{% url 'scanner:scan_email' %}">Scan an email</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
