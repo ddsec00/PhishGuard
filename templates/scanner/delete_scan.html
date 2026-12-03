@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}Delete report | PhishGuard{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-7">
+    <section class="card border-danger shadow-sm" aria-labelledby="delete-scan-title">
+      <div class="card-body p-4 p-lg-5">
+        <p class="text-uppercase text-danger fw-semibold small mb-2">Delete report</p>
+        <h1 class="h3 mb-3" id="delete-scan-title">Delete this scan?</h1>
+        <p class="text-body-secondary">This will delete the report for <strong class="text-body">{{ scan.subject|default:"Untitled email" }}</strong> from <strong class="text-body">{{ scan.sender|default:"Sender unavailable" }}</strong>.</p>
+        <p class="mb-4">This action cannot be undone.</p>
+        <form method="post" action="{% url 'scanner:delete_scan' scan.pk %}">
+          {% csrf_token %}
+          <div class="d-flex flex-wrap gap-2"><button class="btn btn-danger" type="submit">Delete report</button><a class="btn btn-outline-secondary" href="{% url 'scanner:scan_detail' scan.pk %}">Cancel</a></div>
+        </form>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

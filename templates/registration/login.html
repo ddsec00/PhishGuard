@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Log in | PhishGuard{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-9 col-lg-6 col-xl-5">
+    <section class="card border-0 shadow-sm" aria-labelledby="login-title">
+      <div class="card-body p-4 p-lg-5">
+        <p class="text-uppercase text-primary fw-semibold small mb-2">Account access</p>
+        <h1 class="h3 mb-2" id="login-title">Welcome back</h1>
+        <p class="text-body-secondary mb-4">Log in to review your email scan reports.</p>
+        <form method="post" action="{% url 'login' %}">
+          {% csrf_token %}
+          {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+          {% if form.non_field_errors %}
+            <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
+          {% endif %}
+          <div class="mb-3">
+            <label class="form-label" for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+            <input class="form-control" type="{{ form.username.field.widget.input_type|default:'text' }}" name="{{ form.username.html_name }}" id="{{ form.username.id_for_label }}" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" required autofocus>
+            {% for error in form.username.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="mb-4">
+            <label class="form-label" for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+            <input class="form-control" type="password" name="{{ form.password.html_name }}" id="{{ form.password.id_for_label }}" autocomplete="current-password" required>
+            {% for error in form.password.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+          <button class="btn btn-primary w-100" type="submit">Log in</button>
+        </form>
+        <p class="text-center text-body-secondary mt-4 mb-0">New to PhishGuard? <a href="{% url 'scanner:register' %}">Create an account</a></p>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

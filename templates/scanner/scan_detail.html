@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}{{ scan.subject|default:"Scan report" }} | PhishGuard{% endblock %}
+
+{% block content %}
+<nav aria-label="Breadcrumb" class="mb-3"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="{% url 'scanner:scan_history' %}">Scan history</a></li><li class="breadcrumb-item active" aria-current="page">Report</li></ol></nav>
+<header class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3 mb-4">
+  <div><p class="text-uppercase text-primary fw-semibold small mb-2">Email analysis report</p><h1 class="h2 mb-2">{{ scan.subject|default:"Untitled email" }}</h1><p class="text-body-secondary mb-0">From <span class="fw-medium text-body">{{ scan.sender|default:"Sender unavailable" }}</span>{% if scan.created_at %} <span aria-hidden="true">·</span> scanned <time datetime="{{ scan.created_at|date:'c' }}">{{ scan.created_at|date:"M j, Y, P" }}</time>{% endif %}</p></div>
+  <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="{% url 'scanner:edit_scan' scan.pk %}">Edit notes</a><a class="btn btn-outline-danger" href="{% url 'scanner:delete_scan' scan.pk %}">Delete report</a></div>
+</header>
+<div class="row g-4">
+  <section class="col-12 col-lg-4" aria-labelledby="risk-score-title">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body p-4">
+      <h2 class="h5" id="risk-score-title">Risk assessment</h2>
+      <div class="d-flex align-items-baseline gap-2 my-3"><span class="display-4 fw-semibold">{{ scan.risk_score|floatformat:2 }}</span><span class="text-body-secondary">/ 100</span></div>
+      <meter class="w-100" min="0" max="100" value="{{ scan.risk_score }}" aria-label="Risk score {{ scan.risk_score }} out of 100">{{ scan.risk_score }} out of 100</meter>
+      <p class="small text-body-secondary mt-2">A higher score indicates more risk signals in the analyzed message.</p>
+      <div class="d-flex justify-content-between align-items-center border-top pt-3 mt-3"><span class="fw-medium">Classification</span>{% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}</div>
+    </div></div>
+  </section>
+  <section class="col-12 col-lg-8" aria-labelledby="email-details-title">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body p-4">
+      <h2 class="h5 mb-3" id="email-details-title">Email details</h2>
+      <dl class="row mb-0">
+        <dt class="col-sm-3 text-body-secondary">Sender</dt><dd class="col-sm-9 text-break">{{ scan.sender|default:"Not available" }}</dd>
+        <dt class="col-sm-3 text-body-secondary">Recipient</dt><dd class="col-sm-9 text-break">{{ scan.recipient|default:"Not available" }}</dd>
+        <dt class="col-sm-3 text-body-secondary">Subject</dt><dd class="col-sm-9">{{ scan.subject|default:"Untitled email" }}</dd>
+        <dt class="col-sm-3 text-body-secondary">Email date</dt><dd class="col-sm-9">{{ scan.email_date|default:"Not available" }}</dd>
+        <dt class="col-sm-3 text-body-secondary">Report created</dt><dd class="col-sm-9">{{ scan.created_at|date:"M j, Y, P" }}</dd>
+      </dl>
+    </div></div>
+  </section>
+  <section class="col-12" aria-labelledby="findings-title">
+    <div class="card border-0 shadow-sm"><div class="card-body p-4">
+      <h2 class="h5 mb-3" id="findings-title">Findings</h2>
+      {% if scan.findings.all %}
+        <ul class="list-group list-group-flush">
+          {% for finding in scan.findings.all %}<li class="list-group-item px-0"><div class="d-flex flex-column flex-sm-row justify-content-between gap-2"><h3 class="h6 mb-1">{{ finding.indicator_type }}</h3><span class="badge text-bg-light border align-self-start">{{ finding.risk_points }} risk points</span></div><p class="text-body-secondary mb-0">{{ finding.description }}</p></li>{% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-body-secondary mb-0">No individual findings were provided for this report.</p>
+      {% endif %}
+    </div></div>
+  </section>
+  <section class="col-12 col-lg-6" aria-labelledby="tags-title">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body p-4">
+      <h2 class="h5 mb-3" id="tags-title">Analysis tags</h2>
+      {% if scan.tags.all %}<ul class="list-inline mb-0">{% for tag in scan.tags.all %}<li class="list-inline-item mb-2"><span class="badge rounded-pill text-bg-light border">{{ tag.name }}</span></li>{% endfor %}</ul>{% else %}<p class="text-body-secondary mb-0">No analysis tags were provided.</p>{% endif %}
+    </div></div>
+  </section>
+  <section class="col-12 col-lg-6" aria-labelledby="guidance-title">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body p-4">
+      <h2 class="h5 mb-3" id="guidance-title">Guidance</h2>
+      {% if explanation %}<p>{{ explanation }}</p>{% endif %}
+      {% if recommendations %}<ul class="mb-0">{% for recommendation in recommendations %}<li class="mb-2">{{ recommendation }}</li>{% endfor %}</ul>{% elif not explanation %}<p class="text-body-secondary mb-0">No recommendations were provided for this report.</p>{% endif %}
+    </div></div>
+  </section>
+  {% if scan.notes %}<section class="col-12" aria-labelledby="notes-title"><div class="card border-0 shadow-sm"><div class="card-body p-4"><h2 class="h5" id="notes-title">Your notes</h2><p class="mb-0 text-break">{{ scan.notes|linebreaksbr }}</p></div></div></section>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% if classification == "Safe" %}
+  <span class="badge text-bg-success">Safe</span>
+{% elif classification == "Suspicious" %}
+  <span class="badge text-bg-warning">Suspicious</span>
+{% elif classification == "Phishing" %}
+  <span class="badge text-bg-danger">Phishing</span>
+{% else %}
+  <span class="badge text-bg-secondary">{{ classification|default:"Unclassified" }}</span>
+{% endif %}
