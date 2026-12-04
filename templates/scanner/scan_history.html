@@ -1,46 +1,110 @@
 {% extends "base.html" %}
-
 {% block title %}Scan history | PhishGuard{% endblock %}
+{% block page_name %}Scan history{% endblock %}
+{% block nav_scan_history %}active{% endblock %}
 
 {% block content %}
-<header class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
-  <div><p class="text-uppercase text-primary fw-semibold small mb-2">Your reports</p><h1 class="h2 mb-1">Scan history</h1><p class="text-body-secondary mb-0">Search, filter, and review your previous email analyses.</p></div>
-  <a class="btn btn-primary" href="{% url 'scanner:scan_email' %}">Scan a new email</a>
-</header>
-<section class="card border-0 shadow-sm" aria-labelledby="history-title">
-  <div class="card-body border-bottom">
-    <h2 class="visually-hidden" id="history-title">Filter scan history</h2>
-    <form method="get" action="{% url 'scanner:scan_history' %}" class="row g-3 align-items-end">
-      <div class="col-12 col-lg-5"><label class="form-label" for="history-query">Sender or subject</label><input class="form-control" type="search" id="history-query" name="q" value="{{ query|default_if_none:'' }}" placeholder="Search sender or subject"></div>
-      <div class="col-12 col-sm-6 col-lg-3"><label class="form-label" for="history-classification">Classification</label><select class="form-select" id="history-classification" name="classification"><option value="">All classifications</option><option value="Safe"{% if classification_filter == "Safe" %} selected{% endif %}>Safe</option><option value="Suspicious"{% if classification_filter == "Suspicious" %} selected{% endif %}>Suspicious</option><option value="Phishing"{% if classification_filter == "Phishing" %} selected{% endif %}>Phishing</option></select></div>
-      <div class="col-12 col-sm-6 col-lg-2"><label class="form-label" for="history-sort">Sort by</label><select class="form-select" id="history-sort" name="sort_by"><option value="date_desc"{% if sort_by == "date_desc" or not sort_by %} selected{% endif %}>Newest first</option><option value="date_asc"{% if sort_by == "date_asc" %} selected{% endif %}>Oldest first</option><option value="risk_desc"{% if sort_by == "risk_desc" %} selected{% endif %}>Highest risk</option><option value="risk_asc"{% if sort_by == "risk_asc" %} selected{% endif %}>Lowest risk</option></select></div>
-      <div class="col-12 col-lg-2 d-flex gap-2"><button class="btn btn-outline-primary flex-grow-1" type="submit">Apply</button><a class="btn btn-outline-secondary" href="{% url 'scanner:scan_history' %}">Clear</a></div>
-    </form>
+
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px;flex-wrap:wrap;">
+  <div>
+    <p class="pg-page-label">Your reports</p>
+    <h1 class="pg-page-title">Scan history</h1>
+    <p class="pg-page-desc">Search, filter, and revisit your previous analyses.</p>
   </div>
+  <a class="pg-btn pg-btn-primary" href="{% url 'scanner:scan_email' %}">
+    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+    Scan a new email
+  </a>
+</div>
+
+<!-- Filter bar -->
+<form method="get" action="{% url 'scanner:scan_history' %}" aria-label="Filter scan history">
+  <div class="pg-filter-bar">
+    <div class="pg-filter-group grow">
+      <label class="pg-filter-label" for="history-query">Sender or subject</label>
+      <div class="pg-search-wrap">
+        <svg class="pg-search-icon" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <input class="pg-input pl-search" type="search" id="history-query" name="q" value="{{ query|default_if_none:'' }}" placeholder="Search sender or subject">
+      </div>
+    </div>
+
+    <div class="pg-filter-group">
+      <label class="pg-filter-label" for="history-classification">Classification</label>
+      <select class="pg-input pg-select" id="history-classification" name="classification" style="min-width:160px;">
+        <option value="">All classifications</option>
+        <option value="Safe"{% if classification_filter == "Safe" %} selected{% endif %}>Safe</option>
+        <option value="Suspicious"{% if classification_filter == "Suspicious" %} selected{% endif %}>Suspicious</option>
+        <option value="Phishing"{% if classification_filter == "Phishing" %} selected{% endif %}>Phishing</option>
+      </select>
+    </div>
+
+    <div class="pg-filter-group">
+      <label class="pg-filter-label" for="history-sort">Sort by</label>
+      <select class="pg-input pg-select" id="history-sort" name="sort_by" style="min-width:140px;">
+        <option value="date_desc"{% if sort_by == "date_desc" or not sort_by %} selected{% endif %}>Newest first</option>
+        <option value="date_asc"{% if sort_by == "date_asc" %} selected{% endif %}>Oldest first</option>
+        <option value="risk_desc"{% if sort_by == "risk_desc" %} selected{% endif %}>Highest risk</option>
+        <option value="risk_asc"{% if sort_by == "risk_asc" %} selected{% endif %}>Lowest risk</option>
+      </select>
+    </div>
+
+    <div class="pg-filter-actions">
+      <button class="pg-btn pg-btn-primary" type="submit">Apply filters</button>
+      <a class="pg-btn pg-btn-outline" href="{% url 'scanner:scan_history' %}">Clear</a>
+    </div>
+  </div>
+</form>
+
+<!-- Results table -->
+<div class="pg-card">
   {% if scans %}
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
-        <thead class="table-light"><tr><th scope="col">Sender</th><th scope="col">Subject</th><th scope="col">Risk score</th><th scope="col">Classification</th><th scope="col">Scan date</th><th scope="col">Actions</th></tr></thead>
+    <div style="overflow-x:auto;">
+      <table class="pg-table" aria-label="Scan history">
+        <thead>
+          <tr>
+            <th>Sender</th>
+            <th>Subject</th>
+            <th>Risk score</th>
+            <th>Classification</th>
+            <th>Scan date</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
         <tbody>
           {% for scan in scans %}
-            <tr>
-              <td>{{ scan.sender|default:"Sender unavailable" }}</td>
-              <td class="text-break">{{ scan.subject|default:"Untitled email" }}</td>
-              <td><span class="fw-semibold">{{ scan.risk_score|floatformat:2 }}</span><span class="text-body-secondary"> / 100</span></td>
-              <td>{% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}</td>
-              <td><time datetime="{{ scan.created_at|date:'c' }}">{{ scan.created_at|date:"M j, Y, P" }}</time></td>
-              <td><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-outline-primary" href="{% url 'scanner:scan_detail' scan.pk %}">View</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'scanner:edit_scan' scan.pk %}">Edit</a><a class="btn btn-sm btn-outline-danger" href="{% url 'scanner:delete_scan' scan.pk %}">Delete</a></div></td>
-            </tr>
+          <tr>
+            <td style="color:var(--pg-muted);font-size:.85rem;">{{ scan.sender|default:"Sender unavailable" }}</td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ scan.subject|default:"Untitled email" }}</td>
+            <td><span style="font-weight:700;">{{ scan.risk_score|floatformat:2 }}</span><span style="color:var(--pg-muted);"> / 100</span></td>
+            <td>{% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}</td>
+            <td style="font-size:.82rem;color:var(--pg-muted);white-space:nowrap;">
+              <time datetime="{{ scan.created_at|date:'c' }}">{{ scan.created_at|date:"M j, Y · g:i a" }}</time>
+            </td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <a class="pg-btn pg-btn-outline" href="{% url 'scanner:scan_detail' scan.pk %}" style="padding:5px 12px;font-size:.8rem;">View</a>
+                <a class="pg-btn pg-btn-outline" href="{% url 'scanner:edit_scan' scan.pk %}" style="padding:5px 12px;font-size:.8rem;">Edit</a>
+                <a class="pg-btn pg-btn-danger-soft" href="{% url 'scanner:delete_scan' scan.pk %}" style="padding:5px 12px;font-size:.8rem;">Delete</a>
+              </div>
+            </td>
+          </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+    <div class="pg-table-foot">
+      <span>Showing {{ scans|length }} scan{{ scans|length|pluralize }}</span>
+    </div>
   {% else %}
-    <div class="card-body py-5 text-center">
-      <h3 class="h5">No matching scans</h3>
-      <p class="text-body-secondary mb-3">Try changing the filters, or submit an email to create your first report.</p>
-      <a class="btn btn-outline-primary" href="{% url 'scanner:scan_email' %}">Scan an email</a>
+    <div class="pg-empty">
+      <div class="pg-empty-icon" aria-hidden="true">
+        <svg width="36" height="36" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35"/></svg>
+      </div>
+      <p class="pg-empty-title">No matching scans</p>
+      <p class="pg-empty-desc">Try adjusting the filters, or scan an email to create your first report.</p>
+      <a class="pg-btn pg-btn-outline" href="{% url 'scanner:scan_email' %}">Scan an email</a>
     </div>
   {% endif %}
-</section>
+</div>
+
 {% endblock %}

@@ -1,0 +1,40 @@
+{% extends "admin/change_form.html" %}
+{% load i18n static %}
+
+{% block form_top %}{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/unusable_password_field.css' %}" {% csp_nonce_attr %}>
+{% endblock %}
+
+{% block form_aside %}
+  <aside class="pg-admin-info-card">
+    <span class="pg-admin-card-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.8 2.8 8.1 7 10 4.2-1.9 7-5.2 7-10V6l-7-3Z"/></svg>
+    </span>
+    <h2>{% translate "Password requirements" %}</h2>
+    <ul class="pg-admin-checklist">
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7.5"/></svg>
+        <span>{% translate "Not too similar to the user's other personal information" %}</span>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7.5"/></svg>
+        <span>{% translate "At least 8 characters" %}</span>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7.5"/></svg>
+        <span>{% translate "Not a commonly used password" %}</span>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7.5"/></svg>
+        <span>{% translate "Not entirely numeric" %}</span>
+      </li>
+    </ul>
+    <div class="pg-admin-info-note">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+      <span>{% translate "Groups and permissions can be assigned after the user is created." %}</span>
+    </div>
+  </aside>
+{% endblock %}

@@ -1,60 +1,168 @@
 {% extends "base.html" %}
-
 {% block title %}{{ scan.subject|default:"Scan report" }} | PhishGuard{% endblock %}
+{% block page_name %}Report{% endblock %}
+{% block nav_scan_history %}active{% endblock %}
 
 {% block content %}
-<nav aria-label="Breadcrumb" class="mb-3"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="{% url 'scanner:scan_history' %}">Scan history</a></li><li class="breadcrumb-item active" aria-current="page">Report</li></ol></nav>
-<header class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3 mb-4">
-  <div><p class="text-uppercase text-primary fw-semibold small mb-2">Email analysis report</p><h1 class="h2 mb-2">{{ scan.subject|default:"Untitled email" }}</h1><p class="text-body-secondary mb-0">From <span class="fw-medium text-body">{{ scan.sender|default:"Sender unavailable" }}</span>{% if scan.created_at %} <span aria-hidden="true">·</span> scanned <time datetime="{{ scan.created_at|date:'c' }}">{{ scan.created_at|date:"M j, Y, P" }}</time>{% endif %}</p></div>
-  <div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary" href="{% url 'scanner:edit_scan' scan.pk %}">Edit notes</a><a class="btn btn-outline-danger" href="{% url 'scanner:delete_scan' scan.pk %}">Delete report</a></div>
-</header>
-<div class="row g-4">
-  <section class="col-12 col-lg-4" aria-labelledby="risk-score-title">
-    <div class="card border-0 shadow-sm h-100"><div class="card-body p-4">
-      <h2 class="h5" id="risk-score-title">Risk assessment</h2>
-      <div class="d-flex align-items-baseline gap-2 my-3"><span class="display-4 fw-semibold">{{ scan.risk_score|floatformat:2 }}</span><span class="text-body-secondary">/ 100</span></div>
-      <meter class="w-100" min="0" max="100" value="{{ scan.risk_score }}" aria-label="Risk score {{ scan.risk_score }} out of 100">{{ scan.risk_score }} out of 100</meter>
-      <p class="small text-body-secondary mt-2">A higher score indicates more risk signals in the analyzed message.</p>
-      <div class="d-flex justify-content-between align-items-center border-top pt-3 mt-3"><span class="fw-medium">Classification</span>{% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}</div>
-    </div></div>
-  </section>
-  <section class="col-12 col-lg-8" aria-labelledby="email-details-title">
-    <div class="card border-0 shadow-sm h-100"><div class="card-body p-4">
-      <h2 class="h5 mb-3" id="email-details-title">Email details</h2>
-      <dl class="row mb-0">
-        <dt class="col-sm-3 text-body-secondary">Sender</dt><dd class="col-sm-9 text-break">{{ scan.sender|default:"Not available" }}</dd>
-        <dt class="col-sm-3 text-body-secondary">Recipient</dt><dd class="col-sm-9 text-break">{{ scan.recipient|default:"Not available" }}</dd>
-        <dt class="col-sm-3 text-body-secondary">Subject</dt><dd class="col-sm-9">{{ scan.subject|default:"Untitled email" }}</dd>
-        <dt class="col-sm-3 text-body-secondary">Email date</dt><dd class="col-sm-9">{{ scan.email_date|default:"Not available" }}</dd>
-        <dt class="col-sm-3 text-body-secondary">Report created</dt><dd class="col-sm-9">{{ scan.created_at|date:"M j, Y, P" }}</dd>
-      </dl>
-    </div></div>
-  </section>
-  <section class="col-12" aria-labelledby="findings-title">
-    <div class="card border-0 shadow-sm"><div class="card-body p-4">
-      <h2 class="h5 mb-3" id="findings-title">Findings</h2>
-      {% if scan.findings.all %}
-        <ul class="list-group list-group-flush">
-          {% for finding in scan.findings.all %}<li class="list-group-item px-0"><div class="d-flex flex-column flex-sm-row justify-content-between gap-2"><h3 class="h6 mb-1">{{ finding.indicator_type }}</h3><span class="badge text-bg-light border align-self-start">{{ finding.risk_points }} risk points</span></div><p class="text-body-secondary mb-0">{{ finding.description }}</p></li>{% endfor %}
-        </ul>
-      {% else %}
-        <p class="text-body-secondary mb-0">No individual findings were provided for this report.</p>
+
+<!-- Page header -->
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px;flex-wrap:wrap;">
+  <div>
+    <p class="pg-page-label">Email analysis report</p>
+    <h1 class="pg-page-title" style="font-size:1.5rem;">{{ scan.subject|default:"Untitled email" }}</h1>
+    <p class="pg-page-desc">
+      From <strong style="color:var(--pg-text);">{{ scan.sender|default:"Sender unavailable" }}</strong>
+      {% if scan.created_at %}
+        &nbsp;·&nbsp; scanned <time datetime="{{ scan.created_at|date:'c' }}">{{ scan.created_at|date:"M j, Y, P" }}</time>
       {% endif %}
-    </div></div>
-  </section>
-  <section class="col-12 col-lg-6" aria-labelledby="tags-title">
-    <div class="card border-0 shadow-sm h-100"><div class="card-body p-4">
-      <h2 class="h5 mb-3" id="tags-title">Analysis tags</h2>
-      {% if scan.tags.all %}<ul class="list-inline mb-0">{% for tag in scan.tags.all %}<li class="list-inline-item mb-2"><span class="badge rounded-pill text-bg-light border">{{ tag.name }}</span></li>{% endfor %}</ul>{% else %}<p class="text-body-secondary mb-0">No analysis tags were provided.</p>{% endif %}
-    </div></div>
-  </section>
-  <section class="col-12 col-lg-6" aria-labelledby="guidance-title">
-    <div class="card border-0 shadow-sm h-100"><div class="card-body p-4">
-      <h2 class="h5 mb-3" id="guidance-title">Guidance</h2>
-      {% if explanation %}<p>{{ explanation }}</p>{% endif %}
-      {% if recommendations %}<ul class="mb-0">{% for recommendation in recommendations %}<li class="mb-2">{{ recommendation }}</li>{% endfor %}</ul>{% elif not explanation %}<p class="text-body-secondary mb-0">No recommendations were provided for this report.</p>{% endif %}
-    </div></div>
-  </section>
-  {% if scan.notes %}<section class="col-12" aria-labelledby="notes-title"><div class="card border-0 shadow-sm"><div class="card-body p-4"><h2 class="h5" id="notes-title">Your notes</h2><p class="mb-0 text-break">{{ scan.notes|linebreaksbr }}</p></div></div></section>{% endif %}
+    </p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a class="pg-btn pg-btn-outline" href="{% url 'scanner:edit_scan' scan.pk %}">Edit notes</a>
+    <a class="pg-btn pg-btn-danger-soft" href="{% url 'scanner:delete_scan' scan.pk %}">Delete report</a>
+  </div>
 </div>
+
+<!-- Result banner -->
+{% with c=scan.classification %}
+<div class="pg-result-banner {% if c == 'Safe' %}pg-result-safe{% elif c == 'Suspicious' %}pg-result-suspicious{% else %}pg-result-phishing{% endif %}">
+  <div style="display:flex;align-items:center;gap:14px;">
+    <div class="pg-result-class-icon {% if c == 'Safe' %}pg-result-class-icon-safe{% elif c == 'Suspicious' %}pg-result-class-icon-suspicious{% else %}pg-result-class-icon-phishing{% endif %}">
+      {% if c == 'Safe' %}
+        <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+      {% elif c == 'Suspicious' %}
+        <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+      {% else %}
+        <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+      {% endif %}
+    </div>
+    <div>
+      <p class="pg-result-class {% if c == 'Safe' %}pg-result-class-safe{% elif c == 'Suspicious' %}pg-result-class-suspicious{% else %}pg-result-class-phishing{% endif %}">{{ c|default:"Unclassified" }}</p>
+      <p class="pg-result-desc">
+        {% if c == 'Safe' %}No significant threats detected. Exercise normal caution.
+        {% elif c == 'Suspicious' %}Avoid opening links or attachments until you can verify this email.
+        {% else %}This email shows strong indicators of a phishing attempt. Do not interact with it.
+        {% endif %}
+      </p>
+    </div>
+  </div>
+  <div style="text-align:right;flex-shrink:0;">
+    <p class="pg-risk-score-label">Risk score</p>
+    <div>
+      <span class="pg-risk-score-val">{{ scan.risk_score|floatformat:2 }}</span>
+      <span class="pg-risk-score-max"> / 100</span>
+    </div>
+  </div>
+</div>
+{% endwith %}
+
+<!-- Main two-column layout -->
+<div class="pg-detail-grid">
+
+  <!-- Left column -->
+  <div style="display:flex;flex-direction:column;gap:16px;">
+
+    <!-- Flagged findings -->
+    <div class="pg-card">
+      <div class="pg-card-head">
+        <h2 class="pg-card-head-title">Flagged findings</h2>
+        {% if scan.findings.all %}
+          <span style="font-size:.78rem;font-weight:600;background:#f1f5f9;color:var(--pg-muted);padding:2px 10px;border-radius:999px;">{{ scan.findings.count }} indicator{{ scan.findings.count|pluralize }}</span>
+        {% endif %}
+      </div>
+      <div class="pg-card-body">
+        {% if scan.findings.all %}
+          {% for finding in scan.findings.all %}
+          <div class="pg-finding">
+            <div class="pg-finding-icon {% if finding.risk_points >= 15 %}pg-finding-icon-danger{% endif %}">
+              {% if finding.risk_points >= 15 %}
+                <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+              {% else %}
+                <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              {% endif %}
+            </div>
+            <div class="pg-finding-body">
+              <p class="pg-finding-title">{{ finding.indicator_type }}</p>
+              <p class="pg-finding-desc">{{ finding.description }}</p>
+            </div>
+            <span class="pg-finding-pts">{{ finding.risk_points }} pts</span>
+          </div>
+          {% endfor %}
+        {% else %}
+          <p style="font-size:.875rem;color:var(--pg-muted);margin:0;">No individual findings were recorded for this scan.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Email details -->
+    <div class="pg-card">
+      <div class="pg-card-head">
+        <h2 class="pg-card-head-title">Email details</h2>
+      </div>
+      <div class="pg-card-body">
+        <dl class="pg-dl">
+          <dt>Sender</dt>     <dd>{{ scan.sender|default:"Not available" }}</dd>
+          <dt>Recipient</dt>  <dd>{{ scan.recipient|default:"Not available" }}</dd>
+          <dt>Subject</dt>    <dd>{{ scan.subject|default:"Untitled email" }}</dd>
+          <dt>Email date</dt> <dd>{{ scan.email_date|default:"Not available" }}</dd>
+          <dt>Scanned</dt>    <dd>{{ scan.created_at|date:"M j, Y, P" }}</dd>
+        </dl>
+      </div>
+    </div>
+
+    <!-- Analysis tags -->
+    {% if scan.tags.all %}
+    <div class="pg-card">
+      <div class="pg-card-head">
+        <h2 class="pg-card-head-title">Analysis tags</h2>
+      </div>
+      <div class="pg-card-body" style="padding-bottom:14px;">
+        {% for tag in scan.tags.all %}<span class="pg-tag">{{ tag.name }}</span>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Notes -->
+    {% if scan.notes %}
+    <div class="pg-card">
+      <div class="pg-card-head">
+        <h2 class="pg-card-head-title">Your notes</h2>
+      </div>
+      <div class="pg-card-body">
+        <p style="font-size:.875rem;white-space:pre-wrap;margin:0;word-break:break-word;">{{ scan.notes }}</p>
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+
+  <!-- Right column: guidance -->
+  <div>
+    <div class="pg-card">
+      <div class="pg-card-head">
+        <h2 class="pg-card-head-title">What to do next</h2>
+      </div>
+      <div class="pg-card-body">
+        {% if explanation %}
+          <p style="font-size:.875rem;color:var(--pg-muted);margin:0 0 16px;">{{ explanation }}</p>
+        {% endif %}
+
+        {% if recommendations %}
+          {% for rec in recommendations %}
+          <div class="pg-step">
+            <span class="pg-step-num">{{ forloop.counter|stringformat:"02d" }}</span>
+            <span class="pg-step-text">{{ rec }}</span>
+          </div>
+          {% endfor %}
+        {% elif not explanation %}
+          <p style="font-size:.875rem;color:var(--pg-muted);margin:0;">No recommendations were provided for this report.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <p style="font-size:.78rem;color:var(--pg-muted);margin:14px 4px 0;line-height:1.5;">A scan is one signal, not a guarantee. Verify unexpected requests through a trusted channel.</p>
+  </div>
+
+</div>
+
 {% endblock %}

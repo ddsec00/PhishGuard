@@ -1,0 +1,76 @@
+{% load i18n pg_admin %}
+<fieldset class="module aligned {{ fieldset.classes }}"{% if fieldset.name %} aria-labelledby="{{ prefix }}-{{ id_prefix}}-{{ id_suffix }}-heading"{% endif %}>
+    {% if fieldset.name %}
+        {% if fieldset.is_collapsible %}<details><summary>{% endif %}
+        <h{{ heading_level|default:2 }} id="{{ prefix }}-{{ id_prefix}}-{{ id_suffix }}-heading" class="fieldset-heading">{{ fieldset.name }}</h{{ heading_level|default:2 }}>
+        {% if fieldset.is_collapsible %}</summary>{% endif %}
+    {% endif %}
+    {% if fieldset.description %}
+        <div class="description">{{ fieldset.description|safe }}</div>
+    {% endif %}
+    {% for line in fieldset %}
+        {% if opts.model_name == "user" and add and line.fields|length == 1 %}
+          {# On Add user, pair password1 and password2 side by side cleanly #}
+        {% endif %}
+        <div class="form-row{% if not line.fields|length == 1 %} flex-container form-multiline{% endif %}{% if not line.has_visible_field %} hidden{% endif %}{% for field in line %}{% if field.field.name %} field-{{ field.field.name }}{% endif %}{% endfor %}">
+            {% for field in line %}
+                {% if field.is_fieldset %}<fieldset class="pg-admin-inner-fieldset"{% if field.field.help_text %} aria-describedby="{{ field.field.id_for_label }}_helptext"{% endif %}><legend>{{ field.field.label }}{% if not field.is_readonly and field.field.field.required %} <span class="pg-required-mark" aria-hidden="true">*</span>{% endif %}</legend>{% endif %}
+                <div class="flex-container{% if not field.is_readonly and field.errors or line.fields|length == 1 and line.errors %} errors{% endif %}{% if not line.fields|length == 1 %} fieldBox{% if field.field.name %} field-{{ field.field.name }}{% endif %}{% if field.field.is_hidden %} hidden{% endif %}{% endif %}{% if field.is_checkbox %} checkbox-row{% endif %}">
+                    {% if field.is_checkbox %}
+                        <div class="checkbox">
+                        {{ field.field }}
+                        {% if not field.is_fieldset %}{{ field.label_tag|pg_clean_label }}{% endif %}
+                        </div>
+                    {% else %}
+                        {% if not field.is_fieldset %}{{ field.label_tag|pg_clean_label }}{% endif %}
+                    {% endif %}
+                    {% if opts.model_name == "group" and field.field.name == "name" and not field.field.help_text %}
+                        <div class="help" id="{{ field.field.id_for_label }}_helptext">
+                            <div>{% translate "Required. Use a clear role name, such as Reviewer or Analyst." %}</div>
+                        </div>
+                    {% elif opts.model_name == "user" and add and field.field.name == "password1" %}
+                        <div class="help" id="{{ field.field.id_for_label }}_helptext">
+                            <div>{% translate "Use a mix of letters, numbers and symbols." %}</div>
+                        </div>
+                    {% elif opts.model_name == "user" and add and field.field.name == "usable_password" %}
+                        <div class="help" id="{{ field.field.id_for_label }}_helptext">
+                            <div>{% translate "Whether the user can sign in with a password. If disabled, they may still use other methods such as Single Sign-On or LDAP." %}</div>
+                        </div>
+                    {% elif field.field.help_text %}
+                        <div class="help{% if field.field.is_hidden %} hidden{% endif %}"{% if field.field.id_for_label %} id="{{ field.field.id_for_label }}_helptext"{% endif %}>
+                            <div>{{ field.field.help_text|safe }}</div>
+                        </div>
+                    {% endif %}
+                    {% if line.fields|length == 1 %}{{ line.errors }}{% endif %}
+                    {% if not line.fields|length == 1 and not field.is_readonly %}{{ field.errors }}{% endif %}
+                    {% if not field.is_checkbox %}
+                        {% if field.is_readonly %}
+                            <div class="readonly">{% if field.contents == "-" %}—{% else %}{{ field.contents }}{% endif %}</div>
+                        {% else %}
+                            {% if opts.model_name == "emailscan" and field.field.name == "classification" %}
+                              <div class="pg-admin-classification-select-wrap" data-classification-wrap>
+                                <span class="pg-admin-class-dot" aria-hidden="true"></span>
+                                {{ field.field }}
+                              </div>
+                            {% elif opts.model_name == "emailscan" and field.field.name == "sender" or opts.model_name == "emailscan" and field.field.name == "recipient" %}
+                              <div class="pg-admin-input-with-icon">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
+                                {{ field.field }}
+                              </div>
+                            {% elif opts.model_name == "user" and add and field.field.name == "password1" or opts.model_name == "user" and add and field.field.name == "password2" %}
+                              <div class="pg-admin-input-with-icon">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                                {{ field.field }}
+                              </div>
+                            {% else %}
+                              {{ field.field }}
+                            {% endif %}
+                        {% endif %}
+                    {% endif %}
+                </div>
+                {% if field.is_fieldset %}</fieldset>{% endif %}
+            {% endfor %}
+        </div>
+    {% endfor %}
+    {% if fieldset.name and fieldset.is_collapsible %}</details>{% endif %}
+</fieldset>

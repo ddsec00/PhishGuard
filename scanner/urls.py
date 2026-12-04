@@ -7,6 +7,7 @@ app_name = "scanner"
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("accounts/register/", views.register, name="register"),
+    path("scan-link/", views.scan_link, name="scan_link"),
     path("scan/", views.scan_email, name="scan_email"),
     path("history/", views.scan_history, name="scan_history"),
     path("scan/<int:pk>/", views.scan_detail, name="scan_detail"),

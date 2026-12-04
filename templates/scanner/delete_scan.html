@@ -1,22 +1,36 @@
 {% extends "base.html" %}
-
 {% block title %}Delete report | PhishGuard{% endblock %}
+{% block page_name %}Delete report{% endblock %}
+{% block nav_scan_history %}active{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-12 col-lg-7">
-    <section class="card border-danger shadow-sm" aria-labelledby="delete-scan-title">
-      <div class="card-body p-4 p-lg-5">
-        <p class="text-uppercase text-danger fw-semibold small mb-2">Delete report</p>
-        <h1 class="h3 mb-3" id="delete-scan-title">Delete this scan?</h1>
-        <p class="text-body-secondary">This will delete the report for <strong class="text-body">{{ scan.subject|default:"Untitled email" }}</strong> from <strong class="text-body">{{ scan.sender|default:"Sender unavailable" }}</strong>.</p>
-        <p class="mb-4">This action cannot be undone.</p>
-        <form method="post" action="{% url 'scanner:delete_scan' scan.pk %}">
-          {% csrf_token %}
-          <div class="d-flex flex-wrap gap-2"><button class="btn btn-danger" type="submit">Delete report</button><a class="btn btn-outline-secondary" href="{% url 'scanner:scan_detail' scan.pk %}">Cancel</a></div>
-        </form>
+
+<div style="max-width:520px;">
+  <div class="pg-card" style="border-color:#fca5a5;">
+    <div class="pg-card-body" style="padding:32px;">
+      <div style="width:44px;height:44px;border-radius:10px;background:#fee2e2;display:flex;align-items:center;justify-content:center;margin-bottom:16px;" aria-hidden="true">
+        <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="#dc2626" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
       </div>
-    </section>
+
+      <p style="font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#dc2626;margin:0 0 4px;">Delete report</p>
+      <h1 style="font-size:1.3rem;font-weight:800;margin:0 0 12px;">Delete this scan?</h1>
+      <p style="font-size:.875rem;color:var(--pg-muted);margin:0 0 6px;">
+        This will permanently delete the report for
+        <strong style="color:var(--pg-text);">{{ scan.subject|default:"Untitled email" }}</strong>
+        from
+        <strong style="color:var(--pg-text);">{{ scan.sender|default:"Sender unavailable" }}</strong>.
+      </p>
+      <p style="font-size:.875rem;color:var(--pg-muted);margin:0 0 24px;">This action cannot be undone.</p>
+
+      <form method="post" action="{% url 'scanner:delete_scan' scan.pk %}">
+        {% csrf_token %}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="pg-btn pg-btn-danger" type="submit">Delete report</button>
+          <a class="pg-btn pg-btn-outline" href="{% url 'scanner:scan_detail' scan.pk %}">Cancel</a>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
+
 {% endblock %}

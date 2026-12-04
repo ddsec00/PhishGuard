@@ -1,0 +1,18 @@
+{% load admin_list i18n %}
+<nav class="paginator" aria-labelledby="pagination">
+    <h2 id="pagination" class="visually-hidden">{% blocktranslate with name=cl.opts.verbose_name_plural %}Pagination {{ name }}{% endblocktranslate %}</h2>
+    <span class="pg-admin-paginator-count">
+      {{ cl.result_count }} {% if cl.result_count == 1 %}{{ cl.opts.verbose_name }}{% else %}{{ cl.opts.verbose_name_plural }}{% endif %}
+      {% if show_all_url %}<a href="{{ show_all_url }}" class="showall">{% translate 'Show all' %}</a>{% endif %}
+    </span>
+    <span class="pg-admin-paginator-pages">
+      {% if pagination_required %}
+        <ul>
+          {% for i in page_range %}
+            <li>{% paginator_number cl i %}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+      <span class="pg-admin-page-summary">{% blocktranslate with page_num=cl.page_num total_pages=cl.paginator.num_pages %}Page {{ page_num }} of {{ total_pages }}{% endblocktranslate %}</span>
+    </span>
+</nav>
