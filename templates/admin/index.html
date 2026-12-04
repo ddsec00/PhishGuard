@@ -1,0 +1,110 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static admin_filters log %}
+
+{% block bodyclass %}{{ block.super }} dashboard{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content_subtitle %}{% endblock %}
+{% block object-tools %}{% endblock %}
+{% block content %}
+<div class="pg-admin-dashboard">
+  <section class="pg-admin-hero">
+    <div class="pg-admin-hero-copy">
+      <p class="pg-admin-eyebrow">{% translate "Admin console" %}</p>
+      <h1>{% translate "Site administration" %}</h1>
+      <p class="pg-admin-hero-description">{% translate "Manage the accounts, permissions and scan records behind PhishGuard." %}</p>
+      <div class="pg-admin-hero-actions">
+        {% if perms.auth.add_user %}
+          <a class="pg-admin-button pg-admin-button-primary" href="{% url 'admin:auth_user_add' %}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            {% translate "Add user" %}
+          </a>
+        {% endif %}
+        {% if perms.auth.add_group %}
+          <a class="pg-admin-button pg-admin-button-outline" href="{% url 'admin:auth_group_add' %}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            {% translate "Add group" %}
+          </a>
+        {% endif %}
+      </div>
+    </div>
+    <div class="pg-admin-hero-art" aria-hidden="true">
+      <div class="pg-admin-orbit pg-admin-orbit-one"></div>
+      <div class="pg-admin-orbit pg-admin-orbit-two"></div>
+      <div class="pg-admin-orbit pg-admin-orbit-three"></div>
+      <img src="{% static 'scanner/images/phishguard-admin-mark.svg' %}" alt="">
+    </div>
+  </section>
+
+  <div class="pg-admin-dashboard-grid">
+    <div class="pg-admin-model-groups">
+      {% for app in app_list %}
+        <section class="pg-admin-model-card">
+          <header class="pg-admin-card-heading">
+            <span class="pg-admin-card-icon" aria-hidden="true">
+              {% if app.app_label == "auth" %}
+                <svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="3.5"/><path d="M10.8 11.5 19 3.5M16.5 6l2.5 2.5M14 8.5l2 2"/></svg>
+              {% else %}
+                <svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.8 2.8 8.1 7 10 4.2-1.9 7-5.2 7-10V6l-7-3Z"/></svg>
+              {% endif %}
+            </span>
+            <h2>{% if app.app_label == "auth" %}{% translate "Authentication and authorization" %}{% elif app.app_label == "scanner" %}{% translate "Scanner" %}{% else %}{{ app.name }}{% endif %}</h2>
+            <span class="pg-admin-model-count">{{ app.models|length }} {% if app.models|length == 1 %}{% translate "model" %}{% else %}{% translate "models" %}{% endif %}</span>
+          </header>
+          <div class="pg-admin-model-list">
+            {% for model in app.models %}
+              <div class="pg-admin-model-row">
+                <a class="pg-admin-model-name" href="{{ model.admin_url|default:model.add_url }}"><span class="pg-admin-status-dot"></span>{{ model.name }}</a>
+                <div class="pg-admin-model-actions">
+                  {% if model.add_url %}
+                    <a class="pg-admin-small-button pg-admin-add-button" href="{{ model.add_url }}">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                      {% translate "Add" %}
+                    </a>
+                  {% endif %}
+                  {% if model.admin_url %}
+                    <a class="pg-admin-small-button pg-admin-change-button" href="{{ model.admin_url }}">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"/></svg>
+                      {% translate "Change" %}
+                    </a>
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% empty %}
+        <p>{% translate "You don’t have permission to view or edit anything." %}</p>
+      {% endfor %}
+    </div>
+
+    <aside class="pg-admin-recent-card">
+      <header class="pg-admin-card-heading"><h2>{% translate "Recent actions" %}</h2></header>
+      <div class="pg-admin-recent-body">
+        <p class="pg-admin-section-label">{% translate "My actions" %}</p>
+        {% get_admin_log 8 as admin_log for_user user %}
+        {% if admin_log %}
+          <ul class="pg-admin-action-list">
+            {% for entry in admin_log %}
+              <li class="{% if entry.is_addition %}is-addition{% elif entry.is_change %}is-change{% else %}is-deletion{% endif %}">
+                <span class="pg-admin-action-mark" aria-hidden="true">{% if entry.is_addition %}+{% elif entry.is_change %}↗{% else %}−{% endif %}</span>
+                <span>
+                  {% if entry.is_deletion or not entry.get_admin_url %}{{ entry.object_repr|to_object_display_value }}
+                  {% else %}<a href="{{ entry.get_admin_url }}">{{ entry.object_repr|to_object_display_value }}</a>{% endif %}
+                  <small>{% if entry.content_type %}{{ entry.content_type.name|capfirst }}{% else %}{% translate "Unknown content" %}{% endif %}</small>
+                </span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="pg-admin-empty">
+            <span class="pg-admin-clock" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+            <strong>{% translate "None available" %}</strong>
+            <p>{% translate "Changes you make here will be listed so you can review them later." %}</p>
+          </div>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+{% block sidebar %}{% endblock %}

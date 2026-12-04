@@ -1,0 +1,109 @@
+{% extends "admin/base.html" %}
+{% load static i18n %}
+
+{% block title %}{% if title %}{{ title }} | {% endif %}PhishGuard Admin{% endblock %}
+{% block branding %}{% endblock %}
+{% block dark-mode-vars %}{% endblock %}
+
+{% block welcome-msg %}
+  <span class="pg-admin-user">
+    <span class="pg-admin-avatar" aria-hidden="true">{{ user.get_username|upper|slice:":2" }}</span>
+    <strong>{{ user.get_username }}</strong>
+  </span>
+{% endblock %}
+{% block userlinks %}{% endblock %}
+
+{% block nav-breadcrumbs %}
+<nav class="pg-admin-topbar" aria-label="{% translate 'Breadcrumbs' %}">
+  {% block breadcrumbs %}
+  <ol class="pg-admin-breadcrumbs">
+    <li><a href="{% url 'admin:index' %}">{% translate "Admin" %}</a></li>
+    {% if opts %}
+      <li>
+        {% if opts.app_label == "auth" %}
+          <a href="{% url 'admin:app_list' app_label='auth' %}">{% translate "Authentication and authorization" %}</a>
+        {% elif opts.app_label == "scanner" %}
+          <a href="{% url 'admin:app_list' app_label='scanner' %}">{% translate "Scanner" %}</a>
+        {% else %}
+          <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+        {% endif %}
+      </li>
+      {% if cl %}
+        <li aria-current="page">{{ opts.verbose_name_plural|capfirst }}</li>
+      {% else %}
+        <li>
+          {% if opts.model_name == "group" %}<a href="{% url 'admin:auth_group_changelist' %}">{% translate "Groups" %}</a>
+          {% elif opts.model_name == "user" %}<a href="{% url 'admin:auth_user_changelist' %}">{% translate "Users" %}</a>
+          {% elif opts.model_name == "analysistag" %}<a href="{% url 'admin:scanner_analysistag_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+          {% elif opts.model_name == "emailscan" %}<a href="{% url 'admin:scanner_emailscan_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+          {% elif opts.model_name == "finding" %}<a href="{% url 'admin:scanner_finding_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+          {% else %}{{ opts.verbose_name_plural|capfirst }}{% endif %}
+        </li>
+        {% if title %}<li aria-current="page">{{ title }}</li>{% endif %}
+      {% endif %}
+    {% elif app_label %}
+      <li aria-current="page">{% if app_label == "auth" %}{% translate "Authentication and authorization" %}{% elif app_label == "scanner" %}{% translate "Scanner" %}{% else %}{{ title }}{% endif %}</li>
+    {% else %}
+      <li aria-current="page">{% if title and title != "Site administration" %}{{ title }}{% else %}{% translate "Site administration" %}{% endif %}</li>
+    {% endif %}
+  </ol>
+  {% endblock %}
+</nav>
+{% endblock %}
+
+{% block pretitle %}
+{% if opts %}
+  <p class="pg-admin-kicker">
+    {% if opts.app_label == "auth" %}{% translate "Authentication and authorization" %}
+    {% elif opts.app_label == "scanner" %}{% translate "Scanner" %}
+    {% else %}{{ opts.app_config.verbose_name }}{% endif %}
+  </p>
+{% endif %}
+{% endblock %}
+
+{% block content_subtitle %}
+  {% if subtitle %}
+    <p class="pg-admin-page-description">{{ subtitle }}</p>
+  {% elif opts %}
+    {% if cl %}
+      {% if opts.model_name == "emailscan" %}
+        <p class="pg-admin-page-description">{% translate "Review, filter and manage every message PhishGuard has analyzed." %}</p>
+      {% elif opts.model_name == "finding" %}
+        <p class="pg-admin-page-description">{% translate "Inspect individual phishing indicators detected across email scans." %}</p>
+      {% elif opts.model_name == "analysistag" %}
+        <p class="pg-admin-page-description">{% translate "Organize reusable labels used to categorize suspicious patterns." %}</p>
+      {% elif opts.model_name == "group" %}
+        <p class="pg-admin-page-description">{% translate "Groups bundle permissions so you can grant the same access to several users at once." %}</p>
+      {% elif opts.model_name == "user" %}
+        <p class="pg-admin-page-description">{% translate "Manage user accounts, staff access and authentication settings." %}</p>
+      {% endif %}
+    {% elif opts.model_name == "group" %}
+      <p class="pg-admin-page-description">{% translate "Groups bundle permissions so you can grant the same access to several users at once." %}</p>
+    {% elif opts.model_name == "user" and add %}
+      <p class="pg-admin-page-description">{% translate "After you've created a user, you'll be able to edit more user options." %}</p>
+    {% elif opts.model_name == "user" %}
+      <p class="pg-admin-page-description">{% translate "Manage account details, authentication status, permissions and group memberships." %}</p>
+    {% elif opts.model_name == "emailscan" %}
+      <p class="pg-admin-page-description">{% translate "Record a message for analysis. Paste its content or attach the original file." %}</p>
+    {% elif opts.model_name == "finding" %}
+      <p class="pg-admin-page-description">{% translate "Attach one indicator to a scan to explain how its result was reached." %}</p>
+    {% elif opts.model_name == "analysistag" %}
+      <p class="pg-admin-page-description">{% translate "Define a reusable tag that can be attached to email scans." %}</p>
+    {% endif %}
+  {% endif %}
+{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="icon" type="image/svg+xml" href="{% static 'scanner/images/phishguard-admin-mark.svg' %}">
+{% endblock %}
+
+{% block responsive %}
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="{% static 'scanner/css/admin-theme.css' %}">
+{% endblock %}
+
+{% block extrabody %}
+{{ block.super }}
+<script src="{% static 'scanner/js/admin-theme.js' %}" defer></script>
+{% endblock %}

@@ -10,7 +10,7 @@
   <div>
     <p class="pg-page-label">Security overview</p>
     <h1 class="pg-page-title">Check before you click.</h1>
-    <p class="pg-page-desc">Scan suspicious emails, then review their risk in one place.</p>
+    <p class="pg-page-desc">Scan suspicious links and emails, then review their risk in one place.</p>
   </div>
   <a class="pg-btn pg-btn-outline" href="{% url 'scanner:scan_email' %}">
     <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
@@ -21,22 +21,25 @@
 <!-- Hero -->
 <div class="pg-hero">
   <p class="pg-hero-label">
-    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-    Email scanner
+    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+    Link scanner
   </p>
-  <h2 class="pg-hero-title">Scan a suspicious email</h2>
-  <p class="pg-hero-desc">Paste the full message or upload an .eml file. Get a risk score and analysis.</p>
-  <div class="pg-hero-form">
-    <div class="pg-hero-input-wrap">
-      <svg class="pg-hero-icon" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-      <input class="pg-hero-input" type="text" placeholder="Got a suspicious email? Click Analyze →" readonly onclick="window.location='{% url 'scanner:scan_email' %}'" style="cursor:pointer;">
+  <h2 class="pg-hero-title">Scan a suspicious link</h2>
+  <p class="pg-hero-desc">Paste the full URL. You don't need to open it first.</p>
+  <form method="post" action="{% url 'scanner:scan_link' %}">
+    {% csrf_token %}
+    <div class="pg-hero-form">
+      <div class="pg-hero-input-wrap">
+        <svg class="pg-hero-icon" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+        <input class="pg-hero-input" type="url" name="url" placeholder="https://example.com" required>
+      </div>
+      <button type="submit" class="pg-hero-submit">
+        Analyze link
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+      </button>
     </div>
-    <a class="pg-hero-submit" href="{% url 'scanner:scan_email' %}">
-      Analyze email
-      <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
-    </a>
-  </div>
-  <p class="pg-hero-note">Results flag possible risks. They don't guarantee an email is safe.</p>
+  </form>
+  <p class="pg-hero-note">Results flag possible risks. They don't guarantee a site is safe.</p>
 
   <!-- Decorative shield graphic -->
   <div class="pg-hero-deco" aria-hidden="true">
