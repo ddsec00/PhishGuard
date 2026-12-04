@@ -1,15 +1,17 @@
 """
 Scanner service layer.
 
-Connects the Django web application to the underlying phishing detection engine and handles persistance of ScanReport records.
+Connects the Django web application to the underlying phishing detection engine
+and handles persistence, querying, and report guidance for EmailScan records.
 """
 
 from decimal import Decimal
 import logging
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from django.core.files.uploadedfile import UploadedFile
 from django.db import DatabaseError, transaction
+from django.db.models import Avg, Count, Q, QuerySet
 
 from analyzer.email_analyzer import EmailAnalyzer
 from analyzer.result import AnalysisResult
@@ -20,10 +22,30 @@ logger = logging.getLogger(__name__)
 
 class ScanServiceError(Exception):
     """Raised when email extraction, analysis, or report persistence fails."""
-    pass
+
 
 class ScanService:
-    """Application service coordinating email input processing and phishing detection."""
+    """Application service coordinating email scanning, persistence, and reporting."""
+
+    INDICATOR_TAG_MAP = {
+        "suspicious_url": "Suspicious URL",
+        "ip_address_url": "Suspicious URL",
+        "url_shortener": "Suspicious URL",
+        "urgency_language": "Urgent Language",
+        "credential_request": "Credential Request",
+        "suspicious_sender": "Sender Impersonation",
+        "domain_impersonation": "Suspicious Domain",
+        "account_threats": "Account Threat",
+        "sensitive_info_request": "Sensitive Info Request",
+    }
+
+    SORT_OPTIONS = {
+        "date_desc": ("-created_at",),
+        "date_asc": ("created_at",),
+        "risk_desc": ("-risk_score", "-created_at"),
+        "risk_asc": ("risk_score", "-created_at"),
+    }
+
     def __init__(self, analyzer: Optional[EmailAnalyzer] = None) -> None:
         """
         Initialize ScanService with an EmailAnalyzer instance.
@@ -86,6 +108,7 @@ class ScanService:
             )
 
         return cleaned_text
+
     def analyze_content(self, email_text: str) -> AnalysisResult:
         """Pass extracted email text to Member 2's EmailAnalyzer."""
         if not email_text or not email_text.strip():
@@ -136,18 +159,6 @@ class ScanService:
             return Finding.objects.bulk_create(findings_to_create)
         return []
 
-    INDICATOR_TAG_MAP = {
-        "suspicious_url": "Suspicious URL",
-        "ip_address_url": "Suspicious URL",
-        "url_shortener": "Suspicious URL",
-        "urgency_language": "Urgent Language",
-        "credential_request": "Credential Request",
-        "suspicious_sender": "Sender Impersonation",
-        "domain_impersonation": "Suspicious Domain",
-        "account_threats": "Account Threat",
-        "sensitive_info_request": "Sensitive Info Request",
-    }
-
     def _attach_tags(self, scan: EmailScan, result: AnalysisResult) -> List[AnalysisTag]:
         """Attach reusable AnalysisTag labels to an EmailScan based on detected indicators."""
         applied = result.metadata.get("applied_indicators", [])
@@ -170,7 +181,6 @@ class ScanService:
             scan.tags.add(*tag_objects)
         return tag_objects
 
-    
     def create_email_scan(
         self,
         user: Any,
@@ -225,7 +235,6 @@ class ScanService:
                 "Could not save the scan report to the database."
             ) from exc
 
-    
     def scan_and_save(
         self,
         user: Any,
@@ -244,3 +253,125 @@ class ScanService:
             result=analysis_result,
             uploaded_file=uploaded_file,
         )
+
+    def get_dashboard_summary(self, user: Any, recent_limit: int = 5) -> Dict[str, Any]:
+        """Compute dashboard totals, classification percentages, and recent scans for a user."""
+        user_scans = EmailScan.objects.filter(user=user)
+        stats = user_scans.aggregate(
+            total_scans=Count("id"),
+            safe_count=Count("id", filter=Q(classification=EmailScan.Classification.SAFE)),
+            suspicious_count=Count(
+                "id", filter=Q(classification=EmailScan.Classification.SUSPICIOUS)
+            ),
+            phishing_count=Count(
+                "id", filter=Q(classification=EmailScan.Classification.PHISHING)
+            ),
+            average_risk_score=Avg("risk_score"),
+        )
+
+        total_scans = stats["total_scans"] or 0
+        safe_count = stats["safe_count"] or 0
+        suspicious_count = stats["suspicious_count"] or 0
+        phishing_count = stats["phishing_count"] or 0
+
+        if total_scans > 0:
+            safe_percentage = round((safe_count * 100) / total_scans)
+            suspicious_percentage = round((suspicious_count * 100) / total_scans)
+            phishing_percentage = round((phishing_count * 100) / total_scans)
+        else:
+            safe_percentage = 0
+            suspicious_percentage = 0
+            phishing_percentage = 0
+
+        recent_scans = user_scans.prefetch_related("tags")[:recent_limit]
+
+        return {
+            "total_scans": total_scans,
+            "safe_count": safe_count,
+            "suspicious_count": suspicious_count,
+            "phishing_count": phishing_count,
+            "safe_percentage": safe_percentage,
+            "suspicious_percentage": suspicious_percentage,
+            "phishing_percentage": phishing_percentage,
+            "average_risk_score": round(float(stats["average_risk_score"] or 0), 2),
+            "recent_scans": recent_scans,
+        }
+
+    def filter_user_scans(
+        self,
+        user: Any,
+        query: str = "",
+        classification: str = "",
+        sort_by: str = "date_desc",
+    ) -> Tuple[QuerySet[EmailScan], str, str, str]:
+        """Filter and sort a user's EmailScan history safely."""
+        scans = EmailScan.objects.filter(user=user).prefetch_related("tags")
+
+        cleaned_query = (query or "").strip()
+        if cleaned_query:
+            scans = scans.filter(
+                Q(sender__icontains=cleaned_query) | Q(subject__icontains=cleaned_query)
+            )
+
+        valid_classifications = {choice[0] for choice in EmailScan.Classification.choices}
+        cleaned_classification = (classification or "").strip()
+        if cleaned_classification in valid_classifications:
+            scans = scans.filter(classification=cleaned_classification)
+        else:
+            cleaned_classification = ""
+
+        cleaned_sort = (sort_by or "date_desc").strip()
+        if cleaned_sort not in self.SORT_OPTIONS:
+            cleaned_sort = "date_desc"
+
+        scans = scans.order_by(*self.SORT_OPTIONS[cleaned_sort])
+        return scans, cleaned_query, cleaned_classification, cleaned_sort
+
+    def build_report_guidance(self, scan: EmailScan) -> Dict[str, Any]:
+        """Generate clear explanation and security recommendations for a saved EmailScan."""
+        findings = list(scan.findings.all())
+        indicator_types = {finding.indicator_type.lower() for finding in findings}
+
+        if scan.classification == EmailScan.Classification.PHISHING:
+            explanation = (
+                f"This email received a high risk score of {scan.risk_score:.2f}/100 "
+                f"with {len(findings)} phishing indicator(s) detected. Treat it as malicious."
+            )
+            recommendations = [
+                "Do not click any links, download attachments, or reply to this message.",
+                "Do not enter passwords, verification codes, or financial information.",
+                "Report the email to your IT or security team and delete it from your inbox.",
+            ]
+        elif scan.classification == EmailScan.Classification.SUSPICIOUS:
+            explanation = (
+                f"This email received a moderate risk score of {scan.risk_score:.2f}/100 "
+                f"with {len(findings)} risk indicator(s). Verify the sender before taking action."
+            )
+            recommendations = [
+                "Confirm the sender's identity using a trusted channel outside this email.",
+                "Inspect all links carefully before opening them in your browser.",
+                "Avoid sharing account credentials or sensitive details until verified.",
+            ]
+        else:
+            explanation = (
+                f"This email received a low risk score of {scan.risk_score:.2f}/100 "
+                "and no strong phishing indicators were detected."
+            )
+            recommendations = [
+                "Continue to stay cautious with unexpected requests or external links.",
+                "Verify any unusual financial or account changes directly with the sender.",
+            ]
+
+        if indicator_types & {"credential_request", "sensitive_info_request"}:
+            recommendations.append(
+                "If you already submitted credentials or sensitive data, change your password immediately and enable multi-factor authentication."
+            )
+        if indicator_types & {"suspicious_url", "ip_address_url", "url_shortener", "domain_impersonation"}:
+            recommendations.append(
+                "Navigate directly to the official website by typing the address manually instead of following links in the email."
+            )
+
+        return {
+            "explanation": explanation,
+            "recommendations": recommendations,
+        }
