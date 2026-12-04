@@ -1,16 +1,18 @@
 """
 Email parsing module for PhishGuard detection engine.
 
-Parses raw RFC 822 / MIME email messages, extracting headers, metadata,
-plain-text body, and HTML body into a structured representation without
-performing any security classification.
+Parses raw RFC 822 / MIME email messages, extracting headers (including
+multi-valued headers such as Received and Authentication-Results in order),
+metadata, plain-text body, and HTML body into a structured representation
+without performing any security classification.
 """
 
 from dataclasses import dataclass, field
 import email
 from email.header import decode_header, make_header
 from email.message import Message
-from typing import Any, Dict, List, Optional, Union
+from email.utils import parseaddr
+from typing import Dict, List, Optional, Tuple, Union
 
 
 class EmailParsingError(Exception):
@@ -24,14 +26,19 @@ class ParsedEmail:
     Data transfer object representing the extracted fields of an email.
 
     Attributes:
-        sender: The sender header string (e.g., 'From: Security Team <sec@bank.com>').
-        recipient: The recipient header string (e.g., 'To: victim@example.com').
+        sender: The raw/decoded From header string.
+        recipient: The To header string.
         subject: The subject line of the email, decoded to Unicode.
         date: The timestamp string extracted from the Date header.
         body_plain: Extracted plain-text body content.
         body_html: Extracted HTML body content, if present.
-        headers: Dictionary containing all raw headers as key-value pairs.
+        headers: Dictionary mapping header names to their last decoded value.
         raw_content: The original raw email text passed to the parser.
+        raw_headers: Ordered list of (header_name, decoded_value) tuples preserving duplicates.
+        header_values: Case-insensitive (lowercase) mapping of header name -> list of values.
+        reply_to: Decoded Reply-To header value, if present.
+        return_path: Decoded Return-Path header value, if present.
+        sender_header: Decoded Sender header value, if present.
     """
     sender: str = ""
     recipient: str = ""
@@ -41,6 +48,11 @@ class ParsedEmail:
     body_html: str = ""
     headers: Dict[str, str] = field(default_factory=dict)
     raw_content: str = ""
+    raw_headers: List[Tuple[str, str]] = field(default_factory=list)
+    header_values: Dict[str, List[str]] = field(default_factory=dict)
+    reply_to: str = ""
+    return_path: str = ""
+    sender_header: str = ""
 
     @property
     def full_body(self) -> str:
@@ -48,13 +60,35 @@ class ParsedEmail:
         parts = [p for p in (self.body_plain, self.body_html) if p]
         return "\n\n".join(parts)
 
+    def get_headers(self, name: str) -> List[str]:
+        """Return all values for a given header name (case-insensitive) in arrival order."""
+        return list(self.header_values.get(name.lower(), []))
+
+    def get_header(self, name: str, default: str = "") -> str:
+        """Return the first value for a given header name (case-insensitive), or default."""
+        values = self.header_values.get(name.lower())
+        return values[0] if values else default
+
+    @property
+    def from_address(self) -> str:
+        """Return the extracted email address from the From header."""
+        _, addr = parseaddr(self.sender)
+        return addr.strip().lower()
+
+    @property
+    def from_display_name(self) -> str:
+        """Return the extracted display name from the From header."""
+        name, _ = parseaddr(self.sender)
+        return name.strip()
+
 
 class EmailParser:
     """
     Parses raw RFC 822 / MIME emails using the Python standard email library.
 
-    Extracts sender, recipient, subject, date, headers, and both plain-text
-    and HTML bodies across single-part and multipart MIME structures.
+    Extracts sender, recipient, subject, date, all headers (preserving multi-valued
+    headers like Received), and both plain-text and HTML bodies across single-part
+    and multipart MIME structures.
     """
 
     def parse(self, raw_email: Union[str, bytes]) -> ParsedEmail:
@@ -73,7 +107,6 @@ class EmailParser:
                 f"Expected str or bytes for raw_email, got {type(raw_email).__name__}"
             )
 
-        # Convert bytes to string if needed for raw representation
         raw_text: str = (
             raw_email.decode("utf-8", errors="replace")
             if isinstance(raw_email, bytes)
@@ -81,23 +114,37 @@ class EmailParser:
         )
 
         if not raw_text.strip():
-            # Return empty ParsedEmail for empty inputs rather than failing abruptly
             return ParsedEmail(raw_content=raw_text)
 
+        # Strip leading blank lines only if the first non-empty line is a header
+        normalized_text = self._normalize_leading_whitespace(raw_text)
+
         try:
-            msg: Message = email.message_from_string(raw_text)
+            msg: Message = email.message_from_string(normalized_text)
         except Exception as exc:
             raise EmailParsingError(f"Failed to parse email message: {exc}") from exc
 
-        # Extract headers safely
         headers: Dict[str, str] = {}
-        for key, val in msg.items():
-            headers[key] = self._decode_header_value(val)
+        raw_headers: List[Tuple[str, str]] = []
+        header_values: Dict[str, List[str]] = {}
 
-        sender = self._decode_header_value(msg.get("From", ""))
-        recipient = self._decode_header_value(msg.get("To", ""))
-        subject = self._decode_header_value(msg.get("Subject", ""))
-        date_str = self._decode_header_value(msg.get("Date", ""))
+        for key, val in msg.items():
+            decoded_val = self._decode_header_value(val)
+            headers[key] = decoded_val
+            raw_headers.append((key, decoded_val))
+            header_values.setdefault(key.lower(), []).append(decoded_val)
+
+        def _first(header_name: str) -> str:
+            vals = header_values.get(header_name.lower())
+            return vals[0] if vals else ""
+
+        sender = _first("from")
+        recipient = _first("to")
+        subject = _first("subject")
+        date_str = _first("date")
+        reply_to = _first("reply-to")
+        return_path = _first("return-path")
+        sender_header = _first("sender")
 
         plain_parts: List[str] = []
         html_parts: List[str] = []
@@ -136,7 +183,25 @@ class EmailParser:
             body_html="\n".join(html_parts).strip(),
             headers=headers,
             raw_content=raw_text,
+            raw_headers=raw_headers,
+            header_values=header_values,
+            reply_to=reply_to,
+            return_path=return_path,
+            sender_header=sender_header,
         )
+
+    def _normalize_leading_whitespace(self, raw_text: str) -> str:
+        """
+        Remove leading blank lines if the message begins with RFC 822 headers.
+        Preserves body-only messages that do not start with a header line.
+        """
+        stripped = raw_text.lstrip("\r\n")
+        first_line = stripped.split("\n", 1)[0].strip()
+        if ":" in first_line and not first_line.startswith(("http://", "https://")):
+            header_name = first_line.split(":", 1)[0]
+            if header_name and all(c.isalnum() or c in "-_" for c in header_name):
+                return stripped
+        return raw_text
 
     def _decode_header_value(self, header_val: Optional[str]) -> str:
         """
@@ -148,9 +213,24 @@ class EmailParser:
         if not header_val:
             return ""
         try:
-            return str(make_header(decode_header(header_val)))
+            return str(make_header(decode_header(str(header_val))))
         except Exception:
-            return str(header_val)
+            # Fallback piece-by-piece decoding if malformed chunks exist
+            try:
+                parts = decode_header(str(header_val))
+                decoded_chunks: List[str] = []
+                for chunk, charset in parts:
+                    if isinstance(chunk, bytes):
+                        enc = charset or "utf-8"
+                        try:
+                            decoded_chunks.append(chunk.decode(enc, errors="replace"))
+                        except LookupError:
+                            decoded_chunks.append(chunk.decode("latin-1", errors="replace"))
+                    else:
+                        decoded_chunks.append(str(chunk))
+                return "".join(decoded_chunks)
+            except Exception:
+                return str(header_val)
 
     def _extract_part_text(self, part: Message) -> str:
         """
@@ -162,7 +242,6 @@ class EmailParser:
         try:
             payload = part.get_payload(decode=True)
             if payload is None:
-                # May be a string if decode=True wasn't applicable
                 raw_payload = part.get_payload()
                 return str(raw_payload) if raw_payload is not None else ""
 

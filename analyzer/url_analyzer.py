@@ -1,28 +1,35 @@
 """
 Suspicious URL analysis module for PhishGuard detection engine.
 
-Implements heuristic inspection of URLs to detect phishing indicators
-such as IP hostnames, URL shorteners, deceptive @ syntax, risky TLDs,
-and excessive length without performing any network requests.
+Implements safe, offline heuristic inspection of URLs using proper domain/PSL
+decomposition, structural obfuscation checks, redirect/attribute mismatch checks,
+path & query parameter heuristics, and IDN/homograph/typosquatting detection.
+
+Security guarantees:
+- Never visits URLs, resolves DNS, executes JS, or triggers SSRF.
 """
 
-from ipaddress import ip_address
 import re
-from typing import Any, Dict, List, Set, Union
-from urllib.parse import urlparse
+from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .base_analyzer import BaseAnalyzer
+from .domain_utils import (
+    KNOWN_BRAND_DOMAINS,
+    domains_are_related,
+    find_typosquatting_match,
+    is_ip_host,
+    parse_domain,
+)
 
 
 class URLAnalyzer(BaseAnalyzer):
     """
-    Analyzes URLs for common syntactic and structural phishing indicators.
+    Analyzes URLs for syntactic, structural, domain, and redirect phishing indicators.
 
     Inherits from BaseAnalyzer, implementing the common analyze() interface.
-    All evaluations are strictly offline and rule-based.
     """
 
-    # Common URL shorteners used to obfuscate destinations
     KNOWN_SHORTENERS: Set[str] = {
         "bit.ly",
         "tinyurl.com",
@@ -36,75 +43,106 @@ class URLAnalyzer(BaseAnalyzer):
         "bit.do",
         "rb.gy",
         "rebrand.ly",
+        "short.link",
+        "tiny.cc",
     }
 
-    # Top-Level Domains frequently abused in phishing or spam
     RISKY_TLDS: Set[str] = {
-        ".tk",
-        ".ml",
-        ".ga",
-        ".cf",
-        ".gq",
-        ".top",
-        ".xyz",
-        ".work",
-        ".click",
-        ".loan",
-        ".fit",
-        ".surf",
-        ".buzz",
-        ".country",
-        ".kim",
+        "tk",
+        "ml",
+        "ga",
+        "cf",
+        "gq",
+        "top",
+        "xyz",
+        "work",
+        "click",
+        "loan",
+        "fit",
+        "surf",
+        "buzz",
+        "country",
+        "kim",
+        "icu",
+        "pw",
     }
 
-    # High-value brand names often impersonated in phishing domains
-    TARGET_BRAND_KEYWORDS: Set[str] = {
-        "paypal",
-        "microsoft",
-        "apple",
-        "google",
-        "netflix",
-        "amazon",
+    TARGET_BRAND_KEYWORDS: Set[str] = set(KNOWN_BRAND_DOMAINS.keys()) | {
         "bank",
-        "chase",
-        "wellsfargo",
-        "facebook",
-        "instagram",
-        "whatsapp",
         "security-update",
         "account-verification",
     }
 
-    def __init__(self, name: str | None = None) -> None:
+    SUSPICIOUS_PATH_TOKENS: Tuple[str, ...] = (
+        "/admin/includes/",
+        "/wp-includes/",
+        "/wp-content/",
+        "/update",
+        "/verify",
+        "/confirm",
+        "/signin",
+        "/login",
+        "/webscr",
+        "/ownership",
+        "/validation",
+        "/account-update",
+    )
+
+    EMAIL_VALUE_RE = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$", re.IGNORECASE)
+    DOMAIN_IN_TEXT_RE = re.compile(
+        r"\b([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{2,})+)\b",
+        re.IGNORECASE,
+    )
+
+    def __init__(self, name: Optional[str] = None) -> None:
         super().__init__(name=name or "URLAnalyzer")
 
     def analyze(self, data: Any) -> Dict[str, Any]:
         """
-        Analyze one or more URLs for phishing indicators.
+        Analyze one or more URLs (str or ExtractedURL) for phishing indicators.
 
-        :param data: A single URL string, an ExtractedURL object, or an iterable of them.
+        :param data: A single URL string, ExtractedURL object, or iterable of them.
         :return: Structured dictionary containing findings for each URL and summary counts.
         """
-        urls: List[str] = []
+        items: List[Any] = []
 
-        if isinstance(data, str):
-            urls = [data]
-        elif hasattr(data, "url"):  # ExtractedURL instance
-            urls = [getattr(data, "url")]
+        if isinstance(data, str) or hasattr(data, "url"):
+            items = [data]
         elif isinstance(data, (list, tuple, set)):
-            for item in data:
-                if isinstance(item, str):
-                    urls.append(item)
-                elif hasattr(item, "url"):
-                    urls.append(getattr(item, "url"))
+            items = [item for item in data if isinstance(item, str) or hasattr(item, "url")]
 
         findings: List[Dict[str, Any]] = []
         suspicious_count = 0
         indicator_summary: Dict[str, int] = {}
+        destination_domains: List[str] = []
 
-        for url in urls:
-            url_finding = self.analyze_single_url(url)
+        for item in items:
+            if isinstance(item, str):
+                url = item
+                source = "unknown"
+                anchor_text = None
+                redirect_targets: List[str] = []
+                parent_url = None
+            else:
+                url = getattr(item, "url", "")
+                source = getattr(item, "source", "unknown")
+                anchor_text = getattr(item, "anchor_text", None)
+                redirect_targets = list(getattr(item, "redirect_target_urls", []) or [])
+                parent_url = getattr(item, "parent_url", None)
+
+            url_finding = self.analyze_single_url(
+                url,
+                source=source,
+                anchor_text=anchor_text,
+                redirect_targets=redirect_targets,
+                parent_url=parent_url,
+            )
             findings.append(url_finding)
+
+            reg_dom = url_finding.get("registrable_domain", "")
+            if reg_dom and reg_dom not in destination_domains:
+                destination_domains.append(reg_dom)
+
             if url_finding["is_suspicious"]:
                 suspicious_count += 1
             for ind in url_finding["indicators"]:
@@ -112,30 +150,46 @@ class URLAnalyzer(BaseAnalyzer):
                 indicator_summary[rule_name] = indicator_summary.get(rule_name, 0) + 1
 
         return {
-            "total_urls": len(urls),
+            "total_urls": len(items),
             "suspicious_urls_count": suspicious_count,
+            "destination_domains": destination_domains,
             "findings": findings,
             "indicator_summary": indicator_summary,
         }
 
-    def analyze_single_url(self, url: str) -> Dict[str, Any]:
+    def analyze_single_url(
+        self,
+        url: str,
+        source: str = "unknown",
+        anchor_text: Optional[str] = None,
+        redirect_targets: Optional[List[str]] = None,
+        parent_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
-        Analyze a single URL and return detailed structured indicators.
-
-        :param url: URL string to inspect.
-        :return: Dictionary containing the URL, indicators list, and suspicion status.
+        Analyze a single URL and return detailed structured decomposition & indicators.
         """
         indicators: List[Dict[str, str]] = []
 
         try:
             parsed = urlparse(url)
+            if not parsed.scheme or not parsed.netloc:
+                raise ValueError("Missing scheme or netloc")
         except Exception:
             return {
                 "url": url,
+                "source": source,
+                "scheme": "",
+                "hostname": "",
+                "registrable_domain": "",
+                "subdomain": "",
+                "tld": "",
+                "path": "",
+                "query_params": {},
+                "is_ip": False,
                 "indicators": [
                     {
                         "rule": "malformed_url",
-                        "description": "URL cannot be parsed by standard URL parser",
+                        "description": "URL cannot be parsed by standard URL parser.",
                         "severity": "medium",
                     }
                 ],
@@ -143,123 +197,265 @@ class URLAnalyzer(BaseAnalyzer):
                 "is_suspicious": True,
             }
 
+        scheme = (parsed.scheme or "").lower()
         hostname = (parsed.hostname or "").lower()
         netloc = (parsed.netloc or "").lower()
+        path = parsed.path or ""
+        path_lower = path.lower()
+        query_params = parse_qs(parsed.query, keep_blank_values=True)
 
-        # Rule 1: IP address used as hostname instead of a registered domain
-        if self._is_ip_address(hostname):
+        dom = parse_domain(hostname)
+        subdomain_labels = [lbl for lbl in dom.subdomain.split(".") if lbl] if dom.subdomain else []
+
+        # Rule 1: Raw IP address used as hostname
+        if dom.is_ip:
             indicators.append(
                 {
                     "rule": "ip_address_host",
-                    "description": "URL uses a raw IP address instead of a domain name",
+                    "description": f"URL uses raw IP address '{dom.hostname}' instead of a registered domain.",
                     "severity": "high",
                 }
             )
 
-        # Rule 2: URL shortener service used to mask final destination
-        if hostname in self.KNOWN_SHORTENERS:
+        # Rule 2: URL shortener
+        if dom.hostname in self.KNOWN_SHORTENERS or dom.registrable_domain in self.KNOWN_SHORTENERS:
             indicators.append(
                 {
                     "rule": "url_shortener",
-                    "description": f"URL uses a known shortening service ({hostname}) to obscure destination",
+                    "description": f"URL uses shortening service '{dom.registrable_domain}' concealing final destination.",
                     "severity": "medium",
                 }
             )
 
-        # Rule 3: Deceptive use of '@' symbol in URL
-        # e.g., http://trusted-bank.com@malicious-host.com
+        # Rule 3: Deceptive '@' symbol in URL authority
         if "@" in netloc:
             indicators.append(
                 {
                     "rule": "misleading_at_symbol",
-                    "description": "URL contains '@' symbol in authority, deceiving users about actual host",
+                    "description": "URL contains '@' in authority section, masking true destination host.",
                     "severity": "high",
                 }
             )
 
-        # Rule 4: Excessive URL length (> 75 characters)
-        if len(url) > 75:
+        # Rule 4: Unicode homograph / mixed-script / Punycode IDN check
+        if dom.has_mixed_scripts:
             indicators.append(
                 {
-                    "rule": "excessive_length",
-                    "description": f"Unusually long URL ({len(url)} characters)",
+                    "rule": "homograph_domain",
+                    "description": (
+                        f"Domain '{dom.unicode_hostname}' mixes character scripts or uses lookalike "
+                        "Unicode characters (potential homograph attack)."
+                    ),
+                    "severity": "high",
+                }
+            )
+        elif dom.is_idn:
+            indicators.append(
+                {
+                    "rule": "idn_domain",
+                    "description": f"Domain '{dom.hostname}' uses Internationalized Domain Name (IDN / Punycode).",
                     "severity": "low",
                 }
             )
 
-        # Rule 5: Suspicious subdomain depth (>= 3 subdomains)
-        # e.g., login.paypal.com.account-update.badsite.com
-        if hostname.count(".") >= 3 and not self._is_ip_address(hostname):
+        # Rule 5: Typosquatting check against known high-value brand domains
+        if not dom.is_ip:
+            typo_match = find_typosquatting_match(dom.hostname)
+            if typo_match:
+                target, reason = typo_match
+                indicators.append(
+                    {
+                        "rule": "typosquatting_domain",
+                        "description": (
+                            f"Domain '{dom.registrable_domain}' closely resembles '{target}' ({reason})."
+                        ),
+                        "severity": "high",
+                    }
+                )
+
+        # Rule 6: Excessive subdomain hierarchy (>= 3 subdomain labels, e.g. a.b.c.example.com)
+        if not dom.is_ip and len(subdomain_labels) >= 3:
             indicators.append(
                 {
                     "rule": "excessive_subdomains",
-                    "description": f"Excessive subdomain hierarchy ({hostname.count('.')} dots)",
+                    "description": f"Excessive subdomain nesting ({len(subdomain_labels)} subdomain levels).",
                     "severity": "medium",
                 }
             )
 
-        # Rule 6: Target brand impersonation in domain
-        for brand in self.TARGET_BRAND_KEYWORDS:
-            if brand in hostname:
-                # If hostname is not the legitimate exact domain (e.g. not paypal.com)
-                if not (hostname == f"{brand}.com" or hostname.endswith(f".{brand}.com")):
+        # Rule 7: Brand keyword impersonation inside non-official domain
+        if not dom.is_ip:
+            for brand in self.TARGET_BRAND_KEYWORDS:
+                official = KNOWN_BRAND_DOMAINS.get(brand, {f"{brand}.com"})
+                if brand in dom.hostname and dom.registrable_domain not in official:
                     indicators.append(
                         {
                             "rule": "brand_impersonation",
-                            "description": f"Domain appears to mimic trusted brand '{brand}' in host '{hostname}'",
+                            "description": (
+                                f"Hostname '{dom.hostname}' references '{brand}' on non-official "
+                                f"domain '{dom.registrable_domain}'."
+                            ),
                             "severity": "high",
                         }
                     )
                     break
 
-        # Rule 7: Risky or spam-heavy Top-Level Domain
-        for risky_tld in self.RISKY_TLDS:
-            if hostname.endswith(risky_tld):
+        # Rule 8: Risky TLD (checked using proper public_suffix from PSL parser)
+        suffix_top = dom.public_suffix.split(".")[-1] if dom.public_suffix else ""
+        if suffix_top in self.RISKY_TLDS:
+            indicators.append(
+                {
+                    "rule": "risky_tld",
+                    "description": f"Domain uses high-risk Top-Level Domain '.{suffix_top}'.",
+                    "severity": "medium",
+                }
+            )
+
+        # Rule 9: Redirect attribute / nested redirect mismatch
+        if redirect_targets:
+            different_targets = []
+            for r_url in redirect_targets:
+                r_host = (urlparse(r_url).hostname or "").lower()
+                if r_host and not domains_are_related(r_host, dom.hostname):
+                    different_targets.append(r_url)
+            if different_targets:
                 indicators.append(
                     {
-                        "rule": "risky_tld",
-                        "description": f"Domain uses high-risk Top-Level Domain '{risky_tld}'",
+                        "rule": "redirect_destination_mismatch",
+                        "description": (
+                            f"Link has associated redirect target ({different_targets[0]}) "
+                            f"pointing to a different domain than '{dom.registrable_domain}'."
+                        ),
                         "severity": "medium",
+                    }
+                )
+
+        if source == "nested_redirect" and parent_url:
+            p_host = (urlparse(parent_url).hostname or "").lower()
+            if p_host and not domains_are_related(p_host, dom.hostname):
+                indicators.append(
+                    {
+                        "rule": "nested_redirect_url",
+                        "description": (
+                            f"URL was embedded as a redirect parameter inside '{p_host}' "
+                            f"pointing to '{dom.registrable_domain}'."
+                        ),
+                        "severity": "medium",
+                    }
+                )
+
+        # Rule 10: Visible anchor text displays a DIFFERENT domain than actual href
+        if anchor_text:
+            for txt_domain in self.DOMAIN_IN_TEXT_RE.findall(anchor_text):
+                txt_parsed = parse_domain(txt_domain)
+                if (
+                    txt_parsed.public_suffix
+                    and not txt_parsed.is_ip
+                    and not domains_are_related(txt_parsed.registrable_domain, dom.registrable_domain)
+                ):
+                    indicators.append(
+                        {
+                            "rule": "anchor_text_domain_mismatch",
+                            "description": (
+                                f"Visible link text displays '{txt_parsed.registrable_domain}' "
+                                f"while actual href points to '{dom.registrable_domain}'."
+                            ),
+                            "severity": "high",
+                        }
+                    )
+                    break
+
+        # Rule 11: Suspicious URL path patterns (weak/contextual signal)
+        matched_paths = [tok for tok in self.SUSPICIOUS_PATH_TOKENS if tok in path_lower]
+        if matched_paths:
+            # Deep nested administrative/arbitrary script path like /admin/includes/00/update
+            has_deep_script_path = bool(
+                re.search(r"/(?:admin|includes|wp-content|wp-includes)/\w+", path_lower)
+            )
+            indicators.append(
+                {
+                    "rule": "suspicious_url_path",
+                    "description": (
+                        f"URL path '{path}' contains sensitive action/script path ({matched_paths[0]})."
+                    ),
+                    "severity": "medium" if has_deep_script_path else "low",
+                }
+            )
+
+        # Rule 12: Suspicious query parameters (e.g. target email pre-filled in ?email=...)
+        for q_key, q_vals in query_params.items():
+            q_key_lower = q_key.lower()
+            if q_key_lower in ("email", "user", "username", "login", "e", "account") and any(
+                self.EMAIL_VALUE_RE.match(unquote(v).strip()) for v in q_vals if v
+            ):
+                indicators.append(
+                    {
+                        "rule": "prefilled_target_email_param",
+                        "description": (
+                            f"URL query parameter '{q_key}' embeds a recipient email address "
+                            "(common credential-harvesting personalization technique)."
+                        ),
+                        "severity": "low",
                     }
                 )
                 break
 
-        # Rule 8: Unencrypted HTTP protocol (weak indicator)
-        if parsed.scheme.lower() == "http":
+        # Rule 13: URL obfuscation (excessive percent-encoding or integer/hex host)
+        if len(re.findall(r"%[0-9a-fA-F]{2}", url)) >= 6 or "//" in path:
             indicators.append(
                 {
-                    "rule": "http_unencrypted",
-                    "description": "URL uses unencrypted HTTP protocol instead of HTTPS",
+                    "rule": "url_obfuscation",
+                    "description": "URL contains heavy percent-encoding or double-slash path obfuscation.",
+                    "severity": "medium",
+                }
+            )
+
+        # Rule 14: Excessive URL length (> 75 chars, weak indicator)
+        if len(url) > 75:
+            indicators.append(
+                {
+                    "rule": "excessive_length",
+                    "description": f"Unusually long URL ({len(url)} characters).",
                     "severity": "low",
                 }
             )
 
-        # Classify as suspicious if any high or medium indicator, or 2+ indicators
-        is_suspicious = any(i["severity"] in ("high", "medium") for i in indicators) or len(indicators) >= 2
+        # Rule 15: Unencrypted HTTP protocol (weak indicator)
+        if scheme == "http":
+            indicators.append(
+                {
+                    "rule": "http_unencrypted",
+                    "description": "URL uses unencrypted HTTP protocol instead of HTTPS.",
+                    "severity": "low",
+                }
+            )
+
+        # Classify as suspicious if any high/medium indicator, or >= 2 low indicators
+        is_suspicious = (
+            any(i["severity"] in ("high", "medium") for i in indicators)
+            or len(indicators) >= 2
+        )
 
         return {
             "url": url,
-            "hostname": hostname,
+            "source": source,
+            "scheme": scheme,
+            "hostname": dom.hostname,
+            "unicode_hostname": dom.unicode_hostname,
+            "subdomain": dom.subdomain,
+            "registrable_domain": dom.registrable_domain,
+            "tld": dom.public_suffix,
+            "path": path,
+            "query_params": {k: v for k, v in query_params.items()},
+            "is_ip": dom.is_ip,
+            "is_idn": dom.is_idn,
+            "anchor_text": anchor_text,
+            "redirect_targets": redirect_targets or [],
             "indicators": indicators,
             "suspicious_count": len(indicators),
             "is_suspicious": is_suspicious,
         }
 
     def _is_ip_address(self, host: str) -> bool:
-        """Check if hostname is a valid IPv4 or IPv6 address."""
-        if not host:
-            return False
-        # Fast regex pre-check for IPv4 format
-        if re.match(r"^(?:\d{1,3}\.){3}\d{1,3}$", host):
-            try:
-                ip_address(host)
-                return True
-            except ValueError:
-                return False
-        # Check IPv6 (bracketed or bare)
-        clean_host = host.strip("[]")
-        try:
-            ip_address(clean_host)
-            return True
-        except ValueError:
-            return False
+        """Backward-compatible wrapper around domain_utils.is_ip_host."""
+        return is_ip_host(host)

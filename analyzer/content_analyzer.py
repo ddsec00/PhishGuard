@@ -1,14 +1,15 @@
 """
 Email content analysis module for PhishGuard detection engine.
 
-Implements rule-based natural language inspection to detect phishing indicators
-such as urgency cues, password and credential requests, account suspension threats,
-and unusual financial solicitations without external network dependencies.
+Implements contextual rule-based natural language inspection to detect phishing
+social-engineering pretexts such as ownership confirmation, account verification,
+urgency/final-notice pressure, password/credential harvesting, threats of losing
+access, and unusual financial solicitations without external network dependencies.
 """
 
 from dataclasses import dataclass
 import re
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .base_analyzer import BaseAnalyzer
 
@@ -24,21 +25,24 @@ class IndicatorCategory:
 
 class ContentAnalyzer(BaseAnalyzer):
     """
-    Analyzes email subject and body content for deceptive language patterns.
+    Analyzes email subject and body content for deceptive language patterns
+    and multi-signal social-engineering pretexts.
 
     Inherits from BaseAnalyzer, implementing the analyze() method.
-    Avoids treating isolated keywords as proof of phishing by evaluating
-    multi-category co-occurrence and weighted indicators.
+    Avoids treating single isolated keywords (like 'warning' or 'verify' alone)
+    as proof of phishing by evaluating contextual multi-category relationships.
     """
+
+    HTML_TAG_RE = re.compile(r"<[^>]+>")
 
     CATEGORIES: List[IndicatorCategory] = [
         IndicatorCategory(
             name="urgency_pressure",
-            description="Phrases designed to induce panic, rush decisions, or bypass critical thinking",
+            description="Phrases designed to induce panic, rush decisions, or convey final-notice pressure",
             severity="medium",
             patterns=[
                 r"\bact immediately\b",
-                r"\baction required immediately\b",
+                r"\baction required(?: immediately)?\b",
                 r"\burgent(?:ly)?\b",
                 r"\bwithin 24 hours\b",
                 r"\bwithin 48 hours\b",
@@ -48,6 +52,24 @@ class ContentAnalyzer(BaseAnalyzer):
                 r"\baccount will be closed\b",
                 r"\bexpires today\b",
                 r"\bdo not delay\b",
+                r"\bwarning\s*:",
+            ],
+        ),
+        IndicatorCategory(
+            name="account_verification_pretext",
+            description="Social-engineering pretext asking recipients to confirm email ownership or re-verify access to keep using an account",
+            severity="high",
+            patterns=[
+                r"\bconfirm (?:your )?(?:email )?ownership\b",
+                r"\bconfirm ownership\b",
+                r"\bcontinue using your (?:email |mail )?(?:address|account|mailbox)\b",
+                r"\bto keep (?:using )?your (?:email |mail )?(?:address|account|mailbox)\b",
+                r"\bkeep your (?:email |mail )?(?:account|address|mailbox) active\b",
+                r"\bverify your (?:email )?(?:ownership|mailbox)\b",
+                r"\bre[- ]?confirm your (?:account|ownership|email address)\b",
+                r"\bvalidate your (?:mailbox|email account)\b",
+                r"\bownership (?:confirmation|verification)\b",
+                r"\bfailure to (?:confirm|verify) (?:will|may) result\b",
             ],
         ),
         IndicatorCategory(
@@ -98,6 +120,7 @@ class ContentAnalyzer(BaseAnalyzer):
                 r"\btermination notice\b",
                 r"\bsecurity alert: suspicious login\b",
                 r"\btemporary suspension\b",
+                r"\blose access to your (?:account|email|address)\b",
             ],
         ),
         IndicatorCategory(
@@ -134,29 +157,43 @@ class ContentAnalyzer(BaseAnalyzer):
         ),
     ]
 
-    def __init__(self, name: str | None = None) -> None:
+    def __init__(self, name: Optional[str] = None) -> None:
         super().__init__(name=name or "ContentAnalyzer")
-        # Compile all regular expressions once for performance
-        self._compiled_rules: List[tuple[IndicatorCategory, List[re.Pattern]]] = [
+        self._compiled_rules: List[Tuple[IndicatorCategory, List[re.Pattern]]] = [
             (cat, [re.compile(p, re.IGNORECASE) for p in cat.patterns])
             for cat in self.CATEGORIES
         ]
 
     def analyze(self, data: Any) -> Dict[str, Any]:
         """
-        Analyze email content for phishing language and structural cues.
+        Analyze email content for phishing language and contextual social-engineering pretexts.
 
         :param data: Email text string, ParsedEmail object, or dictionary.
-        :return: Structured findings containing detected categories and matched phrases.
+        :return: Structured findings containing detected categories, matched phrases,
+                 and contextual pretext assessment.
         """
         text_to_analyze = ""
         subject = ""
 
         if isinstance(data, str):
             text_to_analyze = data
-        elif hasattr(data, "full_body"):  # ParsedEmail object
-            text_to_analyze = data.full_body
-            subject = getattr(data, "subject", "")
+        elif hasattr(data, "body_plain") or hasattr(data, "full_body"):
+            subject = getattr(data, "subject", "") or ""
+            plain = getattr(data, "body_plain", "") or ""
+            html = getattr(data, "body_html", "") or ""
+            if plain or html:
+                visible_html = ""
+                if html:
+                    cleaned = re.sub(
+                        r"<(script|style)[^>]*>.*?</\1>",
+                        " ",
+                        html,
+                        flags=re.IGNORECASE | re.DOTALL,
+                    )
+                    visible_html = " ".join(self.HTML_TAG_RE.sub(" ", cleaned).split())
+                text_to_analyze = "\n\n".join(p for p in (plain, visible_html) if p)
+            else:
+                text_to_analyze = getattr(data, "full_body", "") or ""
         elif isinstance(data, dict):
             text_to_analyze = data.get("text", "") or data.get("body", "")
             subject = data.get("subject", "")
@@ -173,7 +210,10 @@ class ContentAnalyzer(BaseAnalyzer):
             for pattern in patterns:
                 matches = pattern.findall(combined_text)
                 if matches:
-                    matched_phrases.update(matches)
+                    for m in matches:
+                        phrase = m.strip() if isinstance(m, str) else " ".join(m).strip()
+                        if phrase:
+                            matched_phrases.add(phrase)
 
             if matched_phrases:
                 categories_detected.add(category.name)
@@ -187,32 +227,38 @@ class ContentAnalyzer(BaseAnalyzer):
                         "category": category.name,
                         "description": category.description,
                         "severity": category.severity,
-                        "matched_phrases": sorted(list(matched_phrases)),
+                        "matched_phrases": sorted(matched_phrases),
                         "match_count": match_count,
                     }
                 )
 
-        # Classification heuristics:
-        # Suspicious if:
-        # - Any high-severity category matched alongside another category, OR
-        # - 2 or more distinct categories matched, OR
-        # - Direct credential harvesting phrase detected
+        # Contextual relationship check: e.g., urgency/warning + account_verification_pretext
+        # (such as "Warning: Final notice" paired with "To continue using your address confirm your ownership")
+        has_pretext_plus_pressure = (
+            "account_verification_pretext" in categories_detected
+            and bool(categories_detected & {"urgency_pressure", "account_threats", "call_to_action"})
+        )
+
+        # Avoid treating a single isolated keyword as proof of phishing;
+        # require credential_harvesting OR >= 2 co-occurring categories OR pretext + pressure.
         is_suspicious = (
             "credential_harvesting" in categories_detected
-            or (has_high_severity and len(categories_detected) >= 2)
+            or has_pretext_plus_pressure
             or len(categories_detected) >= 2
         )
 
         overall_severity = "none"
-        if has_high_severity:
+        if has_high_severity and (is_suspicious or "credential_harvesting" in categories_detected):
             overall_severity = "high"
         elif categories_detected:
             overall_severity = "medium"
 
         return {
-            "categories_detected": sorted(list(categories_detected)),
+            "categories_detected": sorted(categories_detected),
             "total_matches": total_matches,
             "findings": findings,
+            "has_social_engineering_pretext": has_pretext_plus_pressure
+            or ("account_verification_pretext" in categories_detected and total_matches >= 2),
             "is_suspicious": is_suspicious,
             "severity": overall_severity,
         }
