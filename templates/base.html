@@ -4,68 +4,120 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Analyze suspicious emails and review clear, explainable findings with PhishGuard.">
-  <title>{% block title %}PhishGuard | Email Security Workspace{% endblock %}</title>
+  <title>{% block title %}PhishGuard{% endblock %}</title>
   {% load static %}
   <link rel="icon" type="image/svg+xml" href="{% static 'scanner/images/phishguard-mark.svg' %}">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
+  <link rel="stylesheet" href="{% static 'scanner/css/phishguard.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
-<body class="bg-body-tertiary min-vh-100 d-flex flex-column">
-  <a class="visually-hidden-focusable p-2" href="#main-content">Skip to main content</a>
-  <nav class="navbar navbar-expand-lg navbar-dark bg-dark" aria-label="Main navigation">
-    <div class="container">
-      <a class="navbar-brand d-flex align-items-center gap-2 fw-semibold" href="{% if user.is_authenticated %}{% url 'scanner:dashboard' %}{% else %}{% url 'login' %}{% endif %}">
-        <img src="{% static 'scanner/images/phishguard-mark.svg' %}" width="30" height="30" alt="">
-        <span>PhishGuard</span>
+<body>
+
+{% if user.is_authenticated %}
+
+<div class="pg-app">
+  <!-- Sidebar -->
+  <aside class="pg-sidebar" id="pgSidebar" aria-label="Main navigation">
+    {% load static %}
+    <a class="pg-logo" href="{% url 'scanner:dashboard' %}">
+      <img src="{% static 'scanner/images/phishguard-mark.svg' %}" alt="PhishGuard logo">
+      PhishGuard
+    </a>
+
+    <p class="pg-nav-label">Workspace</p>
+
+    <nav class="pg-nav">
+      <a class="pg-nav-link {% block nav_dashboard %}{% endblock %}" href="{% url 'scanner:dashboard' %}">
+        <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        Dashboard
       </a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#primaryNavigation" aria-controls="primaryNavigation" aria-expanded="false" aria-label="Toggle navigation">
-        <span class="navbar-toggler-icon"></span>
-      </button>
-      <div class="collapse navbar-collapse" id="primaryNavigation">
-        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-          {% if user.is_authenticated %}
-            <li class="nav-item"><a class="nav-link" href="{% url 'scanner:dashboard' %}">Dashboard</a></li>
-            <li class="nav-item"><a class="nav-link" href="{% url 'scanner:scan_email' %}">Scan email</a></li>
-            <li class="nav-item"><a class="nav-link" href="{% url 'scanner:scan_history' %}">Scan history</a></li>
-          {% endif %}
-        </ul>
-        <div class="d-flex align-items-lg-center gap-2">
-          {% if user.is_authenticated %}
-            <span class="navbar-text text-white-50 small">{{ user.get_username }}</span>
-            <form method="post" action="{% url 'logout' %}" class="d-inline">
-              {% csrf_token %}
-              <button class="btn btn-outline-light btn-sm" type="submit">Log out</button>
-            </form>
-          {% else %}
-            <a class="btn btn-outline-light btn-sm" href="{% url 'login' %}">Log in</a>
-            <a class="btn btn-info btn-sm" href="{% url 'scanner:register' %}">Create account</a>
-          {% endif %}
-        </div>
+      <a class="pg-nav-link {% block nav_scan_email %}{% endblock %}" href="{% url 'scanner:scan_email' %}">
+        <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+        Scan email
+      </a>
+      <a class="pg-nav-link {% block nav_scan_history %}{% endblock %}" href="{% url 'scanner:scan_history' %}">
+        <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        Scan history
+      </a>
+    </nav>
+
+    <hr class="pg-sidebar-sep">
+
+    <div class="pg-sidebar-foot">
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="pg-logout">
+          <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+          Log out
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- Main area -->
+  <div class="pg-main">
+    <!-- Top bar -->
+    <div class="pg-topbar">
+      <div class="pg-topbar-left">
+        <button class="pg-mobile-toggle" id="pgToggle" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="pgSidebar">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <nav class="pg-breadcrumb" aria-label="Breadcrumb">
+          <a href="{% url 'scanner:dashboard' %}">Workspace</a>
+          <svg class="pg-bc-sep" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          <span class="pg-bc-cur">{% block page_name %}Dashboard{% endblock %}</span>
+        </nav>
+      </div>
+      <div class="pg-user">
+        <div class="pg-avatar" aria-hidden="true">{{ user.get_username|upper|slice:":2" }}</div>
+        <span>{{ user.get_username }}</span>
       </div>
     </div>
-  </nav>
 
-  <main id="main-content" class="container flex-grow-1 py-4 py-lg-5">
+    <!-- Flash messages -->
     {% if messages %}
-      <section class="mb-4" aria-label="Notifications" aria-live="polite">
+      <div class="pg-alerts" aria-live="polite">
         {% for message in messages %}
-          <div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show" role="alert">
+          <div class="pg-alert pg-alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %}" role="alert">
             {{ message }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss notification"></button>
           </div>
         {% endfor %}
-      </section>
+      </div>
     {% endif %}
-    {% block content %}{% endblock %}
-  </main>
 
-  <footer class="border-top bg-white py-3 mt-auto">
-    <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
-      <span class="text-body-secondary small">&copy; {% now "Y" %} PhishGuard</span>
-      <span class="text-body-secondary small">Email analysis workspace</span>
-    </div>
-  </footer>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js" integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEh0B0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>
-  {% block extra_js %}{% endblock %}
+    <!-- Page content -->
+    <main id="main-content" class="pg-content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+{% else %}
+
+<!-- Auth layout (no sidebar) -->
+<div class="pg-auth-wrap">
+  {% block auth_content %}{% endblock %}
+</div>
+
+{% endif %}
+
+<script>
+(function () {
+  var toggle = document.getElementById('pgToggle');
+  var sidebar = document.getElementById('pgSidebar');
+  if (toggle && sidebar) {
+    toggle.addEventListener('click', function () {
+      var open = sidebar.classList.toggle('is-open');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', function (e) {
+      if (sidebar.classList.contains('is-open') && !sidebar.contains(e.target) && e.target !== toggle) {
+        sidebar.classList.remove('is-open');
+        toggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+})();
+</script>
+{% block extra_js %}{% endblock %}
 </body>
 </html>

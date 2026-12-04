@@ -1,70 +1,166 @@
 {% extends "base.html" %}
-
 {% block title %}Dashboard | PhishGuard{% endblock %}
+{% block page_name %}Dashboard{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+
+<!-- Page header -->
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px;flex-wrap:wrap;">
   <div>
-    <p class="text-uppercase text-primary fw-semibold small mb-2">Security overview</p>
-    <h1 class="h2 mb-1">Welcome{% if user.is_authenticated %}, {{ user.get_username }}{% endif %}</h1>
-    <p class="text-body-secondary mb-0">Review your email scan activity and risk distribution.</p>
+    <p class="pg-page-label">Security overview</p>
+    <h1 class="pg-page-title">Check before you click.</h1>
+    <p class="pg-page-desc">Scan suspicious emails, then review their risk in one place.</p>
   </div>
-  <a class="btn btn-primary" href="{% url 'scanner:scan_email' %}">Scan a new email</a>
+  <a class="pg-btn pg-btn-outline" href="{% url 'scanner:scan_email' %}">
+    <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+    Scan email
+  </a>
 </div>
 
-<section class="row g-3 mb-4" aria-label="Scan totals">
-  <div class="col-12 col-sm-6 col-xl-3"><article class="card h-100 border-0 shadow-sm"><div class="card-body"><p class="text-body-secondary mb-2">Total scans</p><p class="display-6 fw-semibold mb-0">{{ total_scans }}</p></div></article></div>
-  <div class="col-12 col-sm-6 col-xl-3"><article class="card h-100 border-0 shadow-sm"><div class="card-body"><p class="text-body-secondary mb-2">Safe</p><p class="display-6 fw-semibold text-success mb-0">{{ safe_count }}</p></div></article></div>
-  <div class="col-12 col-sm-6 col-xl-3"><article class="card h-100 border-0 shadow-sm"><div class="card-body"><p class="text-body-secondary mb-2">Suspicious</p><p class="display-6 fw-semibold text-warning-emphasis mb-0">{{ suspicious_count }}</p></div></article></div>
-  <div class="col-12 col-sm-6 col-xl-3"><article class="card h-100 border-0 shadow-sm"><div class="card-body"><p class="text-body-secondary mb-2">Phishing</p><p class="display-6 fw-semibold text-danger mb-0">{{ phishing_count }}</p></div></article></div>
-</section>
-
-<div class="row g-4">
-  <section class="col-12 col-lg-7" aria-labelledby="recent-scans-title">
-    <div class="card h-100 border-0 shadow-sm">
-      <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
-        <h2 class="h5 mb-0" id="recent-scans-title">Recent scans</h2>
-        <a class="link-primary small" href="{% url 'scanner:scan_history' %}">View history</a>
-      </div>
-      {% if recent_scans %}
-        <div class="table-responsive">
-          <table class="table align-middle mb-0">
-            <thead class="table-light"><tr><th scope="col">Email</th><th scope="col">Result</th><th scope="col">Scanned</th><th scope="col"><span class="visually-hidden">Open report</span></th></tr></thead>
-            <tbody>
-              {% for scan in recent_scans %}
-                <tr>
-                  <td><span class="d-block fw-medium">{{ scan.subject|default:"Untitled email" }}</span><span class="small text-body-secondary">{{ scan.sender|default:"Sender unavailable" }}</span></td>
-                  <td>{% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}</td>
-                  <td class="text-body-secondary small">{{ scan.created_at|date:"M j, Y" }}</td>
-                  <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'scanner:scan_detail' scan.pk %}" aria-label="Open report for {{ scan.subject|default:'untitled email' }}">Open</a></td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      {% else %}
-        <div class="card-body py-5 text-center">
-          <h3 class="h6">No scans yet</h3>
-          <p class="text-body-secondary">Submit a suspicious email to see its analysis here.</p>
-          <a class="btn btn-outline-primary" href="{% url 'scanner:scan_email' %}">Start your first scan</a>
-        </div>
-      {% endif %}
+<!-- Hero -->
+<div class="pg-hero">
+  <p class="pg-hero-label">
+    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+    Email scanner
+  </p>
+  <h2 class="pg-hero-title">Scan a suspicious email</h2>
+  <p class="pg-hero-desc">Paste the full message or upload an .eml file. Get a risk score and analysis.</p>
+  <div class="pg-hero-form">
+    <div class="pg-hero-input-wrap">
+      <svg class="pg-hero-icon" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+      <input class="pg-hero-input" type="text" placeholder="Got a suspicious email? Click Analyze →" readonly onclick="window.location='{% url 'scanner:scan_email' %}'" style="cursor:pointer;">
     </div>
-  </section>
+    <a class="pg-hero-submit" href="{% url 'scanner:scan_email' %}">
+      Analyze email
+      <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+    </a>
+  </div>
+  <p class="pg-hero-note">Results flag possible risks. They don't guarantee an email is safe.</p>
 
-  <section class="col-12 col-lg-5" aria-labelledby="risk-distribution-title">
-    <div class="card h-100 border-0 shadow-sm">
-      <div class="card-header bg-white py-3"><h2 class="h5 mb-0" id="risk-distribution-title">Risk distribution</h2></div>
-      <div class="card-body">
-        <p class="text-body-secondary small">Share of analyzed emails by classification.</p>
-        <figure class="mb-0">
-          <div class="mb-3"><div class="d-flex justify-content-between mb-1"><span>Safe</span><span>{{ safe_percentage }}%</span></div><meter class="w-100" min="0" max="100" value="{{ safe_percentage }}" aria-label="Safe emails: {{ safe_percentage }} percent">{{ safe_percentage }}%</meter></div>
-          <div class="mb-3"><div class="d-flex justify-content-between mb-1"><span>Suspicious</span><span>{{ suspicious_percentage }}%</span></div><meter class="w-100" min="0" max="100" value="{{ suspicious_percentage }}" aria-label="Suspicious emails: {{ suspicious_percentage }} percent">{{ suspicious_percentage }}%</meter></div>
-          <div><div class="d-flex justify-content-between mb-1"><span>Phishing</span><span>{{ phishing_percentage }}%</span></div><meter class="w-100" min="0" max="100" value="{{ phishing_percentage }}" aria-label="Phishing emails: {{ phishing_percentage }} percent">{{ phishing_percentage }}%</meter></div>
-          <figcaption class="form-text mt-3">Percentages are based on the scan totals supplied by the dashboard.</figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
+  <!-- Decorative shield graphic -->
+  <div class="pg-hero-deco" aria-hidden="true">
+    <svg width="150" height="150" viewBox="0 0 150 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="75" cy="75" r="65" stroke="white" stroke-width="1"/>
+      <circle cx="75" cy="75" r="48" stroke="white" stroke-width="1"/>
+      <circle cx="75" cy="75" r="30" stroke="white" stroke-width="1"/>
+      <path d="M75 42 C75 42 50 52 50 72 C50 90 63 103 75 108 C87 103 100 90 100 72 C100 52 75 42 75 42Z" fill="white" opacity=".25"/>
+      <path d="M65 75 L72 82 L87 67" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="75" cy="20" r="3" fill="white" opacity=".5"/>
+      <circle cx="130" cy="60" r="3" fill="white" opacity=".5"/>
+      <circle cx="20" cy="90" r="3" fill="white" opacity=".5"/>
+    </svg>
+  </div>
 </div>
+
+<!-- Scan activity -->
+<div class="pg-section-head">
+  <h2 class="pg-section-title">Scan activity</h2>
+  <span class="pg-section-meta">All time</span>
+</div>
+
+<div class="pg-stat-grid">
+  <div class="pg-stat">
+    <div class="pg-stat-label">
+      <span class="pg-stat-icon pg-stat-icon-teal" aria-hidden="true">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      </span>
+      Total scans
+    </div>
+    <div class="pg-stat-val">{{ total_scans }}</div>
+  </div>
+  <div class="pg-stat">
+    <div class="pg-stat-label">
+      <span class="pg-stat-icon pg-stat-icon-green" aria-hidden="true">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+      </span>
+      Safe
+    </div>
+    <div class="pg-stat-val">{{ safe_count }}</div>
+  </div>
+  <div class="pg-stat">
+    <div class="pg-stat-label">
+      <span class="pg-stat-icon pg-stat-icon-amber" aria-hidden="true">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+      </span>
+      Suspicious
+    </div>
+    <div class="pg-stat-val">{{ suspicious_count }}</div>
+  </div>
+  <div class="pg-stat">
+    <div class="pg-stat-label">
+      <span class="pg-stat-icon pg-stat-icon-red" aria-hidden="true">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+      </span>
+      Phishing
+    </div>
+    <div class="pg-stat-val">{{ phishing_count }}</div>
+  </div>
+</div>
+
+<!-- Recent scans + Risk distribution -->
+<div class="pg-dash-row">
+  <!-- Recent scans -->
+  <div class="pg-card">
+    <div class="pg-card-head">
+      <h2 class="pg-card-head-title">Recent scans</h2>
+      <a href="{% url 'scanner:scan_history' %}" style="font-size:.82rem;color:var(--pg-teal-btn);text-decoration:none;font-weight:600;">View history →</a>
+    </div>
+    {% if recent_scans %}
+      <table class="pg-table" aria-label="Recent scans">
+        <tbody>
+          {% for scan in recent_scans %}
+          <tr>
+            <td style="width:40px;padding-right:4px;">
+              <span style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:#f1f5f9;" aria-hidden="true">
+                <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="#6b7280" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              </span>
+            </td>
+            <td>
+              <div style="font-weight:600;font-size:.875rem;">{{ scan.subject|default:"Untitled email" }}</div>
+              <div style="font-size:.78rem;color:var(--pg-muted);">{{ scan.sender|default:"Sender unavailable" }}</div>
+            </td>
+            <td>{% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}</td>
+            <td style="font-size:.8rem;color:var(--pg-muted);white-space:nowrap;">{{ scan.created_at|date:"M j, Y" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="pg-empty">
+        <div class="pg-empty-icon" aria-hidden="true">
+          <svg width="36" height="36" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        </div>
+        <p class="pg-empty-title">No scans yet</p>
+        <p class="pg-empty-desc">Submit a suspicious email to see its analysis here.</p>
+        <a class="pg-btn pg-btn-outline" href="{% url 'scanner:scan_email' %}" style="font-size:.82rem;">Start your first scan</a>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Risk distribution -->
+  <div class="pg-card">
+    <div class="pg-card-head">
+      <h2 class="pg-card-head-title">Risk distribution</h2>
+    </div>
+    <div class="pg-card-body">
+      <div class="pg-risk-row">
+        <span class="pg-risk-name">Safe</span>
+        <div class="pg-risk-track"><div class="pg-risk-fill pg-risk-fill-safe" style="width:{{ safe_percentage }}%" role="progressbar" aria-valuenow="{{ safe_percentage }}" aria-valuemin="0" aria-valuemax="100"></div></div>
+        <span class="pg-risk-pct">{{ safe_percentage }}%</span>
+      </div>
+      <div class="pg-risk-row">
+        <span class="pg-risk-name">Suspicious</span>
+        <div class="pg-risk-track"><div class="pg-risk-fill pg-risk-fill-suspicious" style="width:{{ suspicious_percentage }}%" role="progressbar" aria-valuenow="{{ suspicious_percentage }}" aria-valuemin="0" aria-valuemax="100"></div></div>
+        <span class="pg-risk-pct">{{ suspicious_percentage }}%</span>
+      </div>
+      <div class="pg-risk-row">
+        <span class="pg-risk-name">Phishing</span>
+        <div class="pg-risk-track"><div class="pg-risk-fill pg-risk-fill-phishing" style="width:{{ phishing_percentage }}%" role="progressbar" aria-valuenow="{{ phishing_percentage }}" aria-valuemin="0" aria-valuemax="100"></div></div>
+        <span class="pg-risk-pct">{{ phishing_percentage }}%</span>
+      </div>
+    </div>
+  </div>
+</div>
+
 {% endblock %}
