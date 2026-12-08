@@ -6,6 +6,7 @@
 {% block dark-mode-vars %}{% endblock %}
 
 {% block welcome-msg %}
+  <a href="{% url 'scanner:dashboard' %}" style="margin-right:12px;font-size:.82rem;font-weight:600;color:#1a5c4e;text-decoration:none;">← Back to Workspace</a>
   <span class="pg-admin-user">
     <span class="pg-admin-avatar" aria-hidden="true">{{ user.get_username|upper|slice:":2" }}</span>
     <strong>{{ user.get_username }}</strong>

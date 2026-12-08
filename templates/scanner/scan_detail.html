@@ -134,10 +134,27 @@
     </div>
     {% endif %}
 
+    <!-- Extracted URLs -->
+    {% if scan.extracted_urls %}
+    <div class="pg-card">
+      <div class="pg-card-head">
+        <h2 class="pg-card-head-title">Extracted URLs</h2>
+        <span class="pg-badge pg-badge-default">{{ scan.extracted_urls|length }}</span>
+      </div>
+      <div class="pg-card-body">
+        <ul style="margin:0;padding-left:18px;font-size:.83rem;color:var(--pg-muted);word-break:break-all;">
+          {% for url in scan.extracted_urls %}
+            <li style="margin-bottom:4px;">{{ url }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+
   </div>
 
-  <!-- Right column: guidance -->
-  <div>
+  <!-- Right column: guidance + security team review -->
+  <div style="display:flex;flex-direction:column;gap:16px;">
     <div class="pg-card">
       <div class="pg-card-head">
         <h2 class="pg-card-head-title">What to do next</h2>
@@ -160,7 +177,58 @@
       </div>
     </div>
 
-    <p style="font-size:.78rem;color:var(--pg-muted);margin:14px 4px 0;line-height:1.5;">A scan is one signal, not a guarantee. Verify unexpected requests through a trusted channel.</p>
+    <!-- Security Team Escalation / Admin Verdict -->
+    <div class="pg-card">
+      <div class="pg-card-head">
+        <h2 class="pg-card-head-title">Security team review</h2>
+        {% if scan.review_status == "Pending Review" %}
+          <span class="pg-badge pg-badge-suspicious">Pending Review</span>
+        {% elif scan.review_status == "Confirmed Phishing" %}
+          <span class="pg-badge pg-badge-phishing">Confirmed Phishing</span>
+        {% elif scan.review_status == "False Positive" %}
+          <span class="pg-badge pg-badge-safe">False Positive</span>
+        {% else %}
+          <span class="pg-badge pg-badge-default">Not Reported</span>
+        {% endif %}
+      </div>
+      <div class="pg-card-body">
+        {% if scan.review_status == "Not Reported" %}
+          <p style="font-size:.83rem;color:var(--pg-muted);margin:0 0 12px;">
+            Unsure about this result or want an IT Security Admin to verify and block the sender? Escalate this scan for analyst review.
+          </p>
+          <form method="post" action="{% url 'scanner:report_scan' scan.pk %}">
+            {% csrf_token %}
+            <div class="pg-form-group" style="margin-bottom:12px;">
+              <label class="pg-form-label" for="{{ escalation_form.report_reason.id_for_label }}" style="font-size:.8rem;">{{ escalation_form.report_reason.label }}</label>
+              <textarea class="pg-input" id="{{ escalation_form.report_reason.id_for_label }}" name="{{ escalation_form.report_reason.html_name }}" rows="3" placeholder="Optional note for the Security Admin..."></textarea>
+            </div>
+            <button class="pg-btn pg-btn-primary" type="submit" style="width:100%;justify-content:center;">
+              Report to Security Team
+            </button>
+          </form>
+        {% elif scan.review_status == "Pending Review" %}
+          <p style="font-size:.85rem;color:var(--pg-text);margin:0 0 6px;font-weight:600;">Waiting for Security Admin review</p>
+          {% if scan.reported_at %}
+            <p style="font-size:.78rem;color:var(--pg-muted);margin:0 0 8px;">Reported on {{ scan.reported_at|date:"M j, Y, P" }}</p>
+          {% endif %}
+          {% if scan.report_reason %}
+            <p style="font-size:.82rem;color:var(--pg-muted);background:#f8fafb;padding:8px 10px;border-radius:7px;margin:0;">“{{ scan.report_reason }}”</p>
+          {% endif %}
+        {% else %}
+          <p style="font-size:.83rem;color:var(--pg-muted);margin:0 0 8px;">
+            Reviewed by <strong style="color:var(--pg-text);">{{ scan.reviewed_by.username|default:"Security Admin" }}</strong>
+            {% if scan.reviewed_at %} on {{ scan.reviewed_at|date:"M j, Y, P" }}{% endif %}.
+          </p>
+          {% if scan.admin_verdict_note %}
+            <div style="font-size:.85rem;color:var(--pg-text);background:#f8fafb;border:1px solid var(--pg-border);padding:10px 12px;border-radius:8px;white-space:pre-wrap;">{{ scan.admin_verdict_note }}</div>
+          {% else %}
+            <p style="font-size:.82rem;color:var(--pg-muted);margin:0;">No additional analyst note provided.</p>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+
+    <p style="font-size:.78rem;color:var(--pg-muted);margin:0 4px;line-height:1.5;">A scan is one signal, not a guarantee. Verify unexpected requests through a trusted channel.</p>
   </div>
 
 </div>

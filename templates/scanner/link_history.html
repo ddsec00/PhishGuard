@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Link history | PhishGuard{% endblock %}
+{% block page_name %}Link history{% endblock %}
+{% block nav_link_history %}active{% endblock %}
+
+{% block content %}
+
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px;flex-wrap:wrap;">
+  <div>
+    <p class="pg-page-label">URL analysis</p>
+    <h1 class="pg-page-title">Link scan history</h1>
+    <p class="pg-page-desc">Every URL checked with the PhishGuard link scanner is saved here for your reference.</p>
+  </div>
+  <a class="pg-btn pg-btn-primary" href="{% url 'scanner:scan_link' %}">Scan a new link</a>
+</div>
+
+<form method="get" action="{% url 'scanner:link_history' %}" aria-label="Filter link scan history">
+  <div class="pg-filter-bar">
+    <div class="pg-filter-group grow">
+      <label class="pg-filter-label" for="link-query">URL or domain</label>
+      <div class="pg-search-wrap">
+        <svg class="pg-search-icon" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <input class="pg-input pl-search" type="search" id="link-query" name="q" value="{{ query|default_if_none:'' }}" placeholder="Search URL or domain">
+      </div>
+    </div>
+
+    <div class="pg-filter-group">
+      <label class="pg-filter-label" for="link-classification">Classification</label>
+      <select class="pg-input pg-select" id="link-classification" name="classification" style="min-width:160px;">
+        <option value="">All classifications</option>
+        <option value="Safe"{% if classification_filter == "Safe" %} selected{% endif %}>Safe</option>
+        <option value="Suspicious"{% if classification_filter == "Suspicious" %} selected{% endif %}>Suspicious</option>
+        <option value="Phishing"{% if classification_filter == "Phishing" %} selected{% endif %}>Phishing</option>
+      </select>
+    </div>
+
+    <div class="pg-filter-actions">
+      <button class="pg-btn pg-btn-primary" type="submit">Apply filters</button>
+      <a class="pg-btn pg-btn-outline" href="{% url 'scanner:link_history' %}">Clear</a>
+    </div>
+  </div>
+</form>
+
+<div class="pg-card">
+  {% if link_scans %}
+    <div style="overflow-x:auto;">
+      <table class="pg-table" aria-label="Link scan history">
+        <thead>
+          <tr>
+            <th>URL</th>
+            <th>Domain</th>
+            <th>Risk score</th>
+            <th>Classification</th>
+            <th>Admin policy</th>
+            <th>Scanned</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in link_scans %}
+          <tr>
+            <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,monospace;font-size:.82rem;">{{ item.url }}</td>
+            <td style="color:var(--pg-muted);font-size:.85rem;">{{ item.domain|default:"—" }}</td>
+            <td><span style="font-weight:700;">{{ item.risk_score|floatformat:0 }}</span><span style="color:var(--pg-muted);"> / 100</span></td>
+            <td>{% include "scanner/partials/classification_badge.html" with classification=item.classification only %}</td>
+            <td>
+              {% if item.policy_match == "Blocked" %}
+                <span class="pg-badge pg-badge-phishing">Blocked</span>
+              {% elif item.policy_match == "Trusted" %}
+                <span class="pg-badge pg-badge-safe">Trusted</span>
+              {% else %}
+                <span style="color:var(--pg-muted);font-size:.82rem;">—</span>
+              {% endif %}
+            </td>
+            <td style="font-size:.82rem;color:var(--pg-muted);white-space:nowrap;">{{ item.created_at|date:"M j, Y · g:i a" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="pg-empty">
+      <p class="pg-empty-title">No link scans yet</p>
+      <p class="pg-empty-desc">Use the link scanner to check suspicious URLs safely.</p>
+      <a class="pg-btn pg-btn-outline" href="{% url 'scanner:scan_link' %}">Scan a link</a>
+    </div>
+  {% endif %}
+</div>
+
+{% endblock %}

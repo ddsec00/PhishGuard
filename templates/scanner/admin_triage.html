@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Security Triage | PhishGuard{% endblock %}
+{% block page_name %}Security Triage{% endblock %}
+{% block nav_triage %}active{% endblock %}
+
+{% block content %}
+
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px;flex-wrap:wrap;">
+  <div>
+    <p class="pg-page-label">Security Operations</p>
+    <h1 class="pg-page-title">Analyst Triage &amp; Domain Policies</h1>
+    <p class="pg-page-desc">Review emails escalated by users and manage organization-wide Blocked/Trusted domain rules.</p>
+  </div>
+  <a class="pg-btn pg-btn-outline" href="{% url 'admin:index' %}">Open Django Admin →</a>
+</div>
+
+<!-- Pending Queue -->
+<div class="pg-card" style="margin-bottom:20px;">
+  <div class="pg-card-head">
+    <h2 class="pg-card-head-title">Pending user escalations</h2>
+    <span class="pg-badge {% if pending_count %}pg-badge-suspicious{% else %}pg-badge-default{% endif %}">{{ pending_count }} pending</span>
+  </div>
+  {% if pending_scans %}
+    <div style="overflow-x:auto;">
+      <table class="pg-table" aria-label="Pending escalations">
+        <thead>
+          <tr>
+            <th>Reported by</th>
+            <th>Sender</th>
+            <th>Subject</th>
+            <th>Engine result</th>
+            <th>User note</th>
+            <th>Reported</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for scan in pending_scans %}
+          <tr>
+            <td style="font-weight:600;">{{ scan.user.username }}</td>
+            <td style="color:var(--pg-muted);font-size:.85rem;">{{ scan.sender|default:"Unavailable" }}</td>
+            <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ scan.subject|default:"Untitled email" }}</td>
+            <td>
+              {% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}
+              <span style="font-size:.8rem;color:var(--pg-muted);margin-left:4px;">({{ scan.risk_score|floatformat:0 }})</span>
+            </td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.82rem;color:var(--pg-muted);">{{ scan.report_reason|default:"—" }}</td>
+            <td style="font-size:.8rem;color:var(--pg-muted);white-space:nowrap;">{{ scan.reported_at|date:"M j, Y · g:i a" }}</td>
+            <td>
+              <a class="pg-btn pg-btn-primary" href="{% url 'scanner:review_scan' scan.pk %}" style="padding:5px 12px;font-size:.8rem;">Review</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="pg-empty" style="padding:28px 20px;">
+      <p class="pg-empty-title">Queue is clear</p>
+      <p class="pg-empty-desc" style="margin-bottom:0;">No user-escalated email reports are currently waiting for review.</p>
+    </div>
+  {% endif %}
+</div>
+
+<div class="pg-detail-grid">
+  <!-- Recently Reviewed -->
+  <div class="pg-card">
+    <div class="pg-card-head">
+      <h2 class="pg-card-head-title">Recently resolved escalations</h2>
+    </div>
+    {% if resolved_scans %}
+      <div style="overflow-x:auto;">
+        <table class="pg-table" aria-label="Resolved escalations">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Subject</th>
+              <th>Verdict</th>
+              <th>Reviewed by</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for scan in resolved_scans %}
+            <tr>
+              <td>{{ scan.user.username }}</td>
+              <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ scan.subject|default:"Untitled email" }}</td>
+              <td>
+                {% if scan.review_status == "Confirmed Phishing" %}
+                  <span class="pg-badge pg-badge-phishing">Confirmed Phishing</span>
+                {% else %}
+                  <span class="pg-badge pg-badge-safe">False Positive</span>
+                {% endif %}
+              </td>
+              <td style="font-size:.82rem;color:var(--pg-muted);">{{ scan.reviewed_by.username|default:"—" }}</td>
+              <td><a class="pg-btn pg-btn-outline" href="{% url 'scanner:review_scan' scan.pk %}" style="padding:4px 10px;font-size:.78rem;">Update</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="pg-card-body">
+        <p style="font-size:.85rem;color:var(--pg-muted);margin:0;">No escalated reports have been reviewed yet.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Domain Policies -->
+  <div class="pg-card">
+    <div class="pg-card-head">
+      <h2 class="pg-card-head-title">Organization domain policies</h2>
+    </div>
+    <div class="pg-card-body">
+      <form method="post" action="{% url 'scanner:admin_triage' %}" style="margin-bottom:18px;">
+        {% csrf_token %}
+        {% if policy_form.non_field_errors %}
+          <div class="pg-alert pg-alert-danger">{{ policy_form.non_field_errors }}</div>
+        {% endif %}
+        <div class="pg-form-group" style="margin-bottom:10px;">
+          <label class="pg-form-label" for="{{ policy_form.domain.id_for_label }}" style="font-size:.8rem;">Domain</label>
+          {{ policy_form.domain }}
+          {% for error in policy_form.domain.errors %}<p class="pg-form-error">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="pg-form-group" style="margin-bottom:10px;">
+          <label class="pg-form-label" for="{{ policy_form.policy_type.id_for_label }}" style="font-size:.8rem;">Policy</label>
+          {{ policy_form.policy_type }}
+        </div>
+        <div class="pg-form-group" style="margin-bottom:12px;">
+          <label class="pg-form-label" for="{{ policy_form.reason.id_for_label }}" style="font-size:.8rem;">Reason</label>
+          {{ policy_form.reason }}
+        </div>
+        <button class="pg-btn pg-btn-primary" type="submit" style="width:100%;justify-content:center;">Add domain rule</button>
+      </form>
+
+      {% if all_policies %}
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          {% for pol in all_policies %}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--pg-border);border-radius:8px;{% if not pol.is_active %}opacity:.55;{% endif %}">
+            <div style="min-width:0;">
+              <div style="font-weight:600;font-size:.83rem;word-break:break-all;">{{ pol.domain }}</div>
+              <span class="pg-badge {% if pol.policy_type == 'Blocked' %}pg-badge-phishing{% else %}pg-badge-safe{% endif %}" style="font-size:.7rem;margin-top:2px;">{{ pol.policy_type }}</span>
+            </div>
+            <form method="post" action="{% url 'scanner:toggle_domain_policy' pol.pk %}">
+              {% csrf_token %}
+              <button class="pg-btn pg-btn-outline" type="submit" style="padding:4px 9px;font-size:.75rem;">
+                {% if pol.is_active %}Pause{% else %}Enable{% endif %}
+              </button>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="font-size:.8rem;color:var(--pg-muted);margin:0;">No active domain rules yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('#id_domain, #id_policy_type, #id_reason').forEach(function(el) {
+    if (el.tagName === 'SELECT') el.classList.add('pg-input', 'pg-select');
+    else el.classList.add('pg-input');
+  });
+</script>
+
+{% endblock %}

@@ -99,6 +99,24 @@
     </div>
     <div class="pg-stat-val">{{ phishing_count }}</div>
   </div>
+  <div class="pg-stat">
+    <div class="pg-stat-label">
+      <span class="pg-stat-icon pg-stat-icon-teal" aria-hidden="true">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+      </span>
+      Links checked
+    </div>
+    <div class="pg-stat-val">{{ total_link_scans|default:0 }}</div>
+  </div>
+  <div class="pg-stat">
+    <div class="pg-stat-label">
+      <span class="pg-stat-icon pg-stat-icon-amber" aria-hidden="true">
+        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/></svg>
+      </span>
+      Escalated
+    </div>
+    <div class="pg-stat-val">{{ pending_review_count|default:0 }}</div>
+  </div>
 </div>
 
 <!-- Recent scans + Risk distribution -->
@@ -120,10 +138,17 @@
               </span>
             </td>
             <td>
-              <div style="font-weight:600;font-size:.875rem;">{{ scan.subject|default:"Untitled email" }}</div>
-              <div style="font-size:.78rem;color:var(--pg-muted);">{{ scan.sender|default:"Sender unavailable" }}</div>
+              <a href="{% url 'scanner:scan_detail' scan.pk %}" style="text-decoration:none;display:block;">
+                <div style="font-weight:600;font-size:.875rem;">{{ scan.subject|default:"Untitled email" }}</div>
+                <div style="font-size:.78rem;color:var(--pg-muted);">{{ scan.sender|default:"Sender unavailable" }}</div>
+              </a>
             </td>
-            <td>{% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}</td>
+            <td>
+              {% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}
+              {% if scan.review_status != "Not Reported" %}
+                <span class="pg-badge pg-badge-default" style="margin-left:4px;">{{ scan.review_status }}</span>
+              {% endif %}
+            </td>
             <td style="font-size:.8rem;color:var(--pg-muted);white-space:nowrap;">{{ scan.created_at|date:"M j, Y" }}</td>
           </tr>
           {% endfor %}
@@ -162,6 +187,23 @@
         <div class="pg-risk-track"><div class="pg-risk-fill pg-risk-fill-phishing" style="width:{{ phishing_percentage }}%" role="progressbar" aria-valuenow="{{ phishing_percentage }}" aria-valuemin="0" aria-valuemax="100"></div></div>
         <span class="pg-risk-pct">{{ phishing_percentage }}%</span>
       </div>
+
+      <hr style="border:none;border-top:1px solid var(--pg-border);margin:18px 0;">
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span style="font-size:.82rem;font-weight:700;color:var(--pg-text);">Security Team Protection</span>
+        <span class="pg-badge pg-badge-default">{{ blocked_policies_count|default:0 }} blocked</span>
+      </div>
+      {% if blocked_policies %}
+        <p style="font-size:.78rem;color:var(--pg-muted);margin:0 0 8px;">Domains blocked by your Security Admins across all scans:</p>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;">
+          {% for pol in blocked_policies %}
+            <span class="pg-tag" style="background:#fef2f2;color:#b91c1c;border-color:#fca5a5;">{{ pol.domain }}</span>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="font-size:.78rem;color:var(--pg-muted);margin:0;">No organization-wide domain blocks active yet. Escalate suspicious emails from any report to alert Security Admins.</p>
+      {% endif %}
     </div>
   </div>
 </div>

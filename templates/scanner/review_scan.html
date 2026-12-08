@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Review Escalation | PhishGuard{% endblock %}
+{% block page_name %}Review Escalation{% endblock %}
+{% block nav_triage %}active{% endblock %}
+
+{% block content %}
+
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px;flex-wrap:wrap;">
+  <div>
+    <p class="pg-page-label">Analyst review</p>
+    <h1 class="pg-page-title" style="font-size:1.5rem;">{{ scan.subject|default:"Untitled email" }}</h1>
+    <p class="pg-page-desc">
+      Submitted by <strong style="color:var(--pg-text);">{{ scan.user.username }}</strong>
+      {% if scan.reported_at %} · reported {{ scan.reported_at|date:"M j, Y, P" }}{% endif %}
+    </p>
+  </div>
+  <a class="pg-btn pg-btn-outline" href="{% url 'scanner:admin_triage' %}">← Back to triage queue</a>
+</div>
+
+<div class="pg-detail-grid">
+  <!-- Left: Evidence -->
+  <div style="display:flex;flex-direction:column;gap:16px;">
+    {% if scan.report_reason %}
+    <div class="pg-card" style="border-color:#fcd34d;">
+      <div class="pg-card-head"><h2 class="pg-card-head-title">User's escalation note</h2></div>
+      <div class="pg-card-body">
+        <p style="margin:0;font-size:.875rem;">{{ scan.report_reason }}</p>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="pg-card">
+      <div class="pg-card-head">
+        <h2 class="pg-card-head-title">Engine summary</h2>
+        {% include "scanner/partials/classification_badge.html" with classification=scan.classification only %}
+      </div>
+      <div class="pg-card-body">
+        <dl class="pg-dl">
+          <dt>Risk score</dt> <dd><strong>{{ scan.risk_score|floatformat:2 }} / 100</strong></dd>
+          <dt>Sender</dt>     <dd>{{ scan.sender|default:"Not available" }}</dd>
+          <dt>Recipient</dt>  <dd>{{ scan.recipient|default:"Not available" }}</dd>
+          <dt>Subject</dt>    <dd>{{ scan.subject|default:"Untitled email" }}</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="pg-card">
+      <div class="pg-card-head"><h2 class="pg-card-head-title">Flagged findings</h2></div>
+      <div class="pg-card-body">
+        {% if scan.findings.all %}
+          {% for finding in scan.findings.all %}
+          <div class="pg-finding">
+            <div class="pg-finding-body">
+              <p class="pg-finding-title">{{ finding.indicator_type }}</p>
+              <p class="pg-finding-desc">{{ finding.description }}</p>
+            </div>
+            <span class="pg-finding-pts">{{ finding.risk_points }} pts</span>
+          </div>
+          {% endfor %}
+        {% else %}
+          <p style="font-size:.85rem;color:var(--pg-muted);margin:0;">No individual indicators were flagged.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Verdict Form -->
+  <div>
+    <div class="pg-card">
+      <div class="pg-card-head"><h2 class="pg-card-head-title">Issue analyst verdict</h2></div>
+      <div class="pg-card-body">
+        <form method="post" action="{% url 'scanner:review_scan' scan.pk %}">
+          {% csrf_token %}
+          <div class="pg-form-group">
+            <label class="pg-form-label" for="{{ form.decision.id_for_label }}">{{ form.decision.label }}</label>
+            {{ form.decision }}
+          </div>
+          <div class="pg-form-group">
+            <label class="pg-form-label" for="{{ form.admin_verdict_note.id_for_label }}">{{ form.admin_verdict_note.label }}</label>
+            {{ form.admin_verdict_note }}
+          </div>
+          {% if sender_domain %}
+          <div class="pg-form-group">
+            <label style="display:flex;align-items:flex-start;gap:8px;font-size:.83rem;cursor:pointer;">
+              {{ form.block_sender_domain }}
+              <span><strong>Block <code>{{ sender_domain }}</code></strong> across all users' future email &amp; link scans</span>
+            </label>
+          </div>
+          {% endif %}
+          <button class="pg-btn pg-btn-primary" type="submit" style="width:100%;justify-content:center;">Save verdict</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('#id_decision, #id_admin_verdict_note').forEach(function(el) {
+    if (el.tagName === 'SELECT') el.classList.add('pg-input', 'pg-select');
+    else el.classList.add('pg-input');
+  });
+</script>
+
+{% endblock %}

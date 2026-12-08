@@ -3,7 +3,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
-from .models import EmailScan
+from .models import DomainPolicy, EmailScan
 
 
 class RegistrationForm(UserCreationForm):
@@ -105,3 +105,65 @@ class ScanReportEditForm(forms.ModelForm):
                 "You can only edit a saved scan that belongs to your account."
             )
         return cleaned_data
+
+
+class ScanEscalationForm(forms.Form):
+    """Allow an authenticated scan owner to escalate a scan to the Security Team."""
+
+    report_reason = forms.CharField(
+        required=False,
+        max_length=1000,
+        label="Why are you reporting this email?",
+        widget=forms.Textarea(
+            attrs={
+                "rows": 3,
+                "placeholder": "Optional context (e.g., 'Received in university inbox claiming IT password reset').",
+            }
+        ),
+    )
+
+
+class AdminReviewForm(forms.Form):
+    """Allow a staff Security Admin to triage an escalated scan and optionally block its sender domain."""
+
+    decision = forms.ChoiceField(
+        choices=[
+            (EmailScan.ReviewStatus.CONFIRMED_PHISHING, "Confirmed Phishing"),
+            (EmailScan.ReviewStatus.FALSE_POSITIVE, "False Positive (Safe)"),
+        ],
+        label="Analyst verdict",
+    )
+    admin_verdict_note = forms.CharField(
+        required=False,
+        max_length=1500,
+        label="Verdict explanation for user",
+        widget=forms.Textarea(
+            attrs={
+                "rows": 4,
+                "placeholder": "Explain your decision and next steps for the user...",
+            }
+        ),
+    )
+    block_sender_domain = forms.BooleanField(
+        required=False,
+        label="Block sender domain organization-wide",
+        help_text="Adds the sender domain to active Domain Policies so future user scans flag it automatically.",
+    )
+
+
+class DomainPolicyForm(forms.ModelForm):
+    """Allow Security Admins to add a Blocked or Trusted domain rule."""
+
+    class Meta:
+        model = DomainPolicy
+        fields = ("domain", "policy_type", "reason")
+        widgets = {
+            "domain": forms.TextInput(attrs={"placeholder": "e.g. evil-login.xyz"}),
+            "reason": forms.Textarea(attrs={"rows": 2, "placeholder": "Why this domain is blocked or trusted"}),
+        }
+
+    def clean_domain(self):
+        domain = (self.cleaned_data.get("domain") or "").strip().lower().lstrip(".")
+        if not domain or "." not in domain or " " in domain:
+            raise forms.ValidationError("Enter a valid domain name such as example.com.")
+        return domain

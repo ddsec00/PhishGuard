@@ -4,7 +4,7 @@ from django.utils import formats, timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from .models import AnalysisTag, EmailScan, Finding
+from .models import AnalysisTag, DomainPolicy, EmailScan, Finding, LinkScan
 
 
 class ScanDateListFilter(admin.DateFieldListFilter):
@@ -28,12 +28,14 @@ class EmailScanAdmin(admin.ModelAdmin):
     list_display = (
         "sender_display",
         "subject_display",
+        "user",
         "risk_score_display",
         "classification_badge",
+        "review_status",
         "scanned_display",
         "row_actions",
     )
-    list_filter = ("classification", ("created_at", ScanDateListFilter))
+    list_filter = ("classification", "review_status", ("created_at", ScanDateListFilter))
     search_fields = (
         "subject",
         "sender",
@@ -43,9 +45,10 @@ class EmailScanAdmin(admin.ModelAdmin):
         "findings__indicator_type",
         "tags__name",
     )
-    readonly_fields = ("created_at", "updated_at")
-    list_select_related = ("user",)
+    readonly_fields = ("created_at", "updated_at", "reported_at", "reviewed_at")
+    list_select_related = ("user", "reviewed_by")
     filter_horizontal = ("tags",)
+    actions = ("mark_confirmed_phishing", "mark_false_positive")
 
     add_fieldsets = (
         (
@@ -88,7 +91,40 @@ class EmailScanAdmin(admin.ModelAdmin):
                 ),
             },
         ),
+        (
+            "Security Team Review",
+            {
+                "fields": (
+                    ("review_status", "reported_at"),
+                    "report_reason",
+                    ("reviewed_by", "reviewed_at"),
+                    "admin_verdict_note",
+                ),
+            },
+        ),
     )
+
+    @admin.action(description="Mark selected scans as Confirmed Phishing")
+    def mark_confirmed_phishing(self, request, queryset):
+        from django.utils import timezone
+
+        updated = queryset.update(
+            review_status=EmailScan.ReviewStatus.CONFIRMED_PHISHING,
+            reviewed_by=request.user,
+            reviewed_at=timezone.now(),
+        )
+        self.message_user(request, f"{updated} scan(s) marked as Confirmed Phishing.")
+
+    @admin.action(description="Mark selected scans as False Positive")
+    def mark_false_positive(self, request, queryset):
+        from django.utils import timezone
+
+        updated = queryset.update(
+            review_status=EmailScan.ReviewStatus.FALSE_POSITIVE,
+            reviewed_by=request.user,
+            reviewed_at=timezone.now(),
+        )
+        self.message_user(request, f"{updated} scan(s) marked as False Positive.")
 
     def get_fieldsets(self, request, obj=None):
         if obj is None:
@@ -215,3 +251,26 @@ class FindingAdmin(admin.ModelAdmin):
             )
             form.base_fields["description"].widget.attrs.setdefault("rows", 4)
         return form
+
+
+@admin.register(LinkScan)
+class LinkScanAdmin(admin.ModelAdmin):
+    list_display = ("url", "domain", "user", "risk_score", "classification", "policy_match", "created_at")
+    list_filter = ("classification", "policy_match", "created_at")
+    search_fields = ("url", "domain", "user__username")
+    list_select_related = ("user",)
+    readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(DomainPolicy)
+class DomainPolicyAdmin(admin.ModelAdmin):
+    list_display = ("domain", "policy_type", "is_active", "created_by", "created_at")
+    list_filter = ("policy_type", "is_active", "created_at")
+    search_fields = ("domain", "reason", "created_by__username")
+    list_select_related = ("created_by",)
+    readonly_fields = ("created_at",)
+
+    def save_model(self, request, obj, form, change):
+        if not obj.created_by_id:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
