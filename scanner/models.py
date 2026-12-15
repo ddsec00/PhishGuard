@@ -132,7 +132,7 @@ class EmailScan(BaseScan):
         ordering = ["-created_at"]
         indexes = [
             models.Index(
-                fields=["user", "-created_at"], name="scan_user_created_idx"
+                fields=["user", "-created_at"], name="scan_user_createx"
             ),
             models.Index(
                 fields=["user", "classification"], name="scan_user_class_idx"
